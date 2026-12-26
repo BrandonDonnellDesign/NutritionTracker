@@ -1,36 +1,61 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://github.com/vercel/next.js/tree/canary/packages/create-next-app).
+# Nutrition Tracker
 
-## Getting Started
+A Next.js nutrition and food-logging application with food search, barcode scanning, daily nutrition summaries, and configurable nutrition goals.
 
-First, run the development server:
+## Features
+
+- Search for foods and add them to a daily food log.
+- Scan product barcodes and look up matching foods.
+- Review daily calories, protein, carbohydrates, and fat.
+- Adjust serving sizes and recalculate nutrition values.
+- Configure nutrition goals and unit preferences.
+- Navigate between dates to review daily logs.
+- Switch between light and dark themes.
+
+## Requirements
+
+- Node.js compatible with the installed Next.js version
+- npm
+
+## Run locally
 
 ```bash
+npm install
 npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+Open [http://localhost:3000](http://localhost:3000).
 
-You can start editing the page by modifying `app/page.js`. The page auto-updates as you edit the file.
+For access from another device on your local network:
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+```bash
+npm run dev:mobile
+```
 
-## Learn More
+## Development commands
 
-To learn more about Next.js, take a look at the following resources:
+| Command | Description |
+| --- | --- |
+| `npm run dev` | Start the development server |
+| `npm run dev:mobile` | Start the development server on all network interfaces |
+| `npm run build` | Create a production build |
+| `npm start` | Start the production server |
+| `npm run lint` | Run ESLint |
+| `npm test` | Run the Jest test suite |
+| `npm run test:watch` | Run tests in watch mode |
+| `npm run test:coverage` | Run tests with coverage |
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+## Application structure
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+- `app/page.js` — main nutrition-tracking experience
+- `lib/nutritional-calculator/components/` — food search, barcode scanner, food log, daily summary, and preference dialogs
+- `lib/nutritional-calculator/services/` — nutrition calculations, food lookup, and storage services
+- `lib/nutritional-calculator/contexts/` — theme context
 
-## Deploy on Vercel
+## Data and privacy
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+Review the storage and food-database service implementations before deploying or entering personal information. Configure any external service credentials through local environment files and keep those files out of version control. Never commit API keys, passwords, or personal data.
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+## Project status
+
+This README describes the current application structure and scripts. Some integrations may require additional local or external service configuration.
