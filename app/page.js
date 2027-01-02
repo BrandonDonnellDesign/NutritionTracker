@@ -10,12 +10,14 @@ import {
   AddFoodModal,
   UnitPreferencesModal,
   NutritionGoalsModal,
-  ErrorBoundary
+  ErrorBoundary,
+  AccountControls
 } from '../lib/nutritional-calculator/components';
 import { 
-  NutritionCalculatorServiceImpl,
-  StorageServiceImpl 
+  NutritionCalculatorServiceImpl
 } from '../lib/nutritional-calculator/services';
+import { SyncedStorageService, setSyncSignedIn } from '../lib/nutritional-calculator/services/synced-storage.service';
+import { getUserPreferredUnits } from '../lib/nutritional-calculator/utils/units';
 import { NutritionGoalsService } from '../lib/nutritional-calculator/services/nutrition-goals.service';
 import { ThemeProvider, useTheme } from '../lib/nutritional-calculator/contexts/ThemeContext';
 
@@ -35,10 +37,42 @@ function NutritionalCalculatorContent() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
   const [unitPreferencesVersion, setUnitPreferencesVersion] = useState(0);
+  const [signedIn, setSignedIn] = useState(false);
 
   // Services
   const [nutritionService] = useState(() => new NutritionCalculatorServiceImpl());
-  const [storageService] = useState(() => new StorageServiceImpl());
+  const [storageService] = useState(() => new SyncedStorageService(false));
+
+  useEffect(() => {
+    if (!signedIn) return;
+
+    async function loadRemoteProfile() {
+      try {
+        const [goalsResponse, preferencesResponse] = await Promise.all([
+          fetch('/api/goals'),
+          fetch('/api/preferences'),
+        ]);
+        if (goalsResponse.ok) {
+          const body = await goalsResponse.json();
+          if (body.goals) {
+            NutritionGoalsService.saveGoals(body.goals);
+            setNutritionGoals(body.goals);
+          }
+        }
+        if (preferencesResponse.ok) {
+          const body = await preferencesResponse.json();
+          if (body.preferences?.units) {
+            localStorage.setItem('nutritional_calculator_units', JSON.stringify(body.preferences.units));
+            setUnitPreferencesVersion((version) => version + 1);
+          }
+        }
+      } catch (err) {
+        console.error('Error loading account profile:', err);
+      }
+    }
+
+    void loadRemoteProfile();
+  }, [signedIn]);
 
   // Load food log for current date
   useEffect(() => {
@@ -59,7 +93,7 @@ function NutritionalCalculatorContent() {
 
     void loadFoodLog();
     return () => { cancelled = true; };
-  }, [currentDate, storageService]);
+  }, [currentDate, storageService, signedIn]);
 
   const dailyNutrition = useMemo(() => {
     if (foodLogEntries.length === 0) {
@@ -184,13 +218,46 @@ function NutritionalCalculatorContent() {
     setCurrentDate(new Date());
   };
 
+  const handleAuthChange = (nextSignedIn) => {
+    setSyncSignedIn(nextSignedIn);
+    storageService.setSignedIn(nextSignedIn);
+    setSignedIn(nextSignedIn);
+  };
+
   const handleNutritionGoalsSave = (goals) => {
     try {
       NutritionGoalsService.saveGoals(goals);
       setNutritionGoals(goals);
+      if (signedIn) {
+        void fetch('/api/goals', {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ ...goals, updatedAt: new Date().toISOString() }),
+        }).catch((err) => {
+          setError('Goals were saved on this device, but syncing to your account failed.');
+          console.error('Error syncing nutrition goals:', err);
+        });
+      }
     } catch (err) {
       setError('Failed to save nutrition goals');
       console.error('Error saving nutrition goals:', err);
+    }
+  };
+
+  const handleUnitPreferencesSave = () => {
+    setUnitPreferencesVersion((version) => version + 1);
+    if (signedIn) {
+      void fetch('/api/preferences', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          units: getUserPreferredUnits(),
+          updatedAt: new Date().toISOString(),
+        }),
+      }).catch((err) => {
+        setError('Unit preferences were saved on this device, but syncing to your account failed.');
+        console.error('Error syncing unit preferences:', err);
+      });
     }
   };
 
@@ -223,6 +290,8 @@ function NutritionalCalculatorContent() {
             
             {/* Header Controls */}
             <div className="flex items-center gap-2">
+              <AccountControls onAuthChange={handleAuthChange} />
+
               {/* Theme Toggle */}
               <button
                 onClick={toggleTheme}
@@ -446,6 +515,7 @@ function NutritionalCalculatorContent() {
           isOpen={isAddFoodModalOpen}
           onClose={() => setIsAddFoodModalOpen(false)}
           onFoodSelect={handleFoodSelect}
+          initialTab="custom"
         />
       )}
 
@@ -453,7 +523,7 @@ function NutritionalCalculatorContent() {
       <UnitPreferencesModal
         isOpen={isUnitPreferencesOpen}
         onClose={() => setIsUnitPreferencesOpen(false)}
-        onSave={() => setUnitPreferencesVersion((version) => version + 1)}
+        onSave={handleUnitPreferencesSave}
       />
 
       {/* Nutrition Goals Modal */}

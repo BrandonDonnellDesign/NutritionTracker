@@ -11,7 +11,7 @@ import { FoodSearch } from './FoodSearch';
 import { UnitSelector } from './UnitSelector';
 import { FoodDatabaseServiceImpl } from '../services/food-database.service';
 import { NutritionCalculatorServiceImpl } from '../services/nutrition-calculator.service';
-import { StorageServiceImpl } from '../services/storage.service';
+import { SyncedStorageService } from '../services/synced-storage.service';
 import { validateCustomFood } from '../utils/validation';
 import {
   Dialog,
@@ -43,10 +43,11 @@ interface AddFoodModalProps {
   isOpen: boolean;
   onClose: () => void;
   onFoodSelect: (food: FoodItem) => void;
+  initialTab?: 'search' | 'scanner' | 'custom';
 }
 
-export function AddFoodModal({ isOpen, onClose, onFoodSelect }: AddFoodModalProps) {
-  const [activeTab, setActiveTab] = useState<'search' | 'scanner' | 'custom'>('search');
+export function AddFoodModal({ isOpen, onClose, onFoodSelect, initialTab = 'search' }: AddFoodModalProps) {
+  const [activeTab, setActiveTab] = useState<'search' | 'scanner' | 'custom'>(initialTab);
   const [selectedFood, setSelectedFood] = useState<FoodItem | null>(null);
   const [servingSize, setServingSize] = useState<number>(0);
   const [servingUnit, setServingUnit] = useState<ServingUnit>('g');
@@ -61,7 +62,7 @@ export function AddFoodModal({ isOpen, onClose, onFoodSelect }: AddFoodModalProp
   const [customProtein, setCustomProtein] = useState('');
   const [customCarbs, setCustomCarbs] = useState('');
   const [customFat, setCustomFat] = useState('');
-  const [customError, setCustomError] = useState<string | null>(null);
+  const [customError, setCustomError] = useState<string[] | null>(null);
 
   const applyPreferredUnit = (food: FoodItem) => {
     const originalUnit = toServingUnit(food.servingUnit);
@@ -175,18 +176,18 @@ export function AddFoodModal({ isOpen, onClose, onFoodSelect }: AddFoodModalProp
 
     const validation = validateCustomFood(draft);
     if (!validation.isValid) {
-      setCustomError(validation.errors.join(' '));
+      setCustomError(validation.errors);
       return;
     }
 
     try {
-      const storage = new StorageServiceImpl();
+      const storage = new SyncedStorageService();
       const saved = await storage.saveCustomFood(draft);
       handleFoodSelect(saved);
       setCustomError(null);
       setActiveTab('search');
     } catch (error) {
-      setCustomError(error instanceof Error ? error.message : 'Failed to save custom food');
+      setCustomError([error instanceof Error ? error.message : 'Failed to save custom food']);
     }
   };
 
@@ -352,7 +353,11 @@ export function AddFoodModal({ isOpen, onClose, onFoodSelect }: AddFoodModalProp
                   </div>
                 </div>
                 {customError && (
-                  <p className="mt-3 text-sm text-red-600 dark:text-red-400">{customError}</p>
+                  <ul className="mt-3 list-disc pl-5 text-sm text-red-600 dark:text-red-400">
+                    {customError.map((message) => (
+                      <li key={message}>{message}</li>
+                    ))}
+                  </ul>
                 )}
                 <Button type="button" className="mt-4" onClick={() => void handleSaveCustomFood()}>
                   Save custom food
