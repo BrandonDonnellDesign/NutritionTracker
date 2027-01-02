@@ -8,3 +8,4 @@ export * from './calculations';
 export * from './formatters';
 export * from './sample-data';
 export * from './units';
+export * from './dates';

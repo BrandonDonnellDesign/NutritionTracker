@@ -5,18 +5,22 @@
  */
 
 import { StorageService, LogEntry, FoodItem, DailyFoodLog, CachedFood } from '../types';
+import { formatLocalDateKey } from '../utils/dates';
+import { validateCustomFood } from '../utils/validation';
 
 // Storage keys
 const FOOD_LOG_PREFIX = 'nutritional_calculator_log_';
 const FOOD_CACHE_PREFIX = 'nutritional_calculator_cache_';
+const CUSTOM_FOODS_KEY = 'nutritional_calculator_custom_foods';
 const STORAGE_VERSION = 1;
 const CACHE_EXPIRY_DAYS = 7;
 
 // IndexedDB configuration
 const DB_NAME = 'NutritionalCalculatorDB';
-const DB_VERSION = 1;
+const DB_VERSION = 2;
 const FOOD_LOG_STORE = 'foodLogs';
 const FOOD_CACHE_STORE = 'foodCache';
+const CUSTOM_FOOD_STORE = 'customFoods';
 
 export class StorageServiceImpl implements StorageService {
   private useIndexedDB = false;
@@ -90,6 +94,10 @@ export class StorageServiceImpl implements StorageService {
           const cacheStore = db.createObjectStore(FOOD_CACHE_STORE, { keyPath: 'key' });
           cacheStore.createIndex('expiresAt', 'expiresAt', { unique: false });
         }
+
+        if (!db.objectStoreNames.contains(CUSTOM_FOOD_STORE)) {
+          db.createObjectStore(CUSTOM_FOOD_STORE, { keyPath: 'id' });
+        }
       };
     });
   }
@@ -105,10 +113,10 @@ export class StorageServiceImpl implements StorageService {
   }
 
   /**
-   * Format date as ISO string for consistent storage keys
+   * Format date as the user's local calendar day (YYYY-MM-DD).
    */
   private formatDateKey(date: Date): string {
-    return date.toISOString().split('T')[0]; // YYYY-MM-DD format
+    return formatLocalDateKey(date);
   }
 
   /**
@@ -271,6 +279,94 @@ export class StorageServiceImpl implements StorageService {
   }
 
   /**
+   * Persist a custom food after validating required fields.
+   */
+  async saveCustomFood(food: FoodItem): Promise<FoodItem> {
+    await this.ensureInitialized();
+
+    const validation = validateCustomFood(food);
+    if (!validation.isValid) {
+      throw new Error(validation.errors.join(' '));
+    }
+
+    const customFood: FoodItem = {
+      ...food,
+      id: food.id?.trim() || `custom-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`,
+      name: food.name.trim(),
+      brand: food.brand?.trim() || undefined,
+      servingUnit: food.servingUnit.trim(),
+      isCustom: true,
+      updatedAt: new Date().toISOString(),
+      categories: food.categories?.length ? food.categories : ['Custom'],
+    };
+
+    const existing = await this.loadCustomFoods();
+    const nextFoods = [...existing.filter(item => item.id !== customFood.id), customFood];
+
+    try {
+      if (this.useIndexedDB) {
+        await this.saveToIndexedDB(CUSTOM_FOOD_STORE, customFood);
+      } else {
+        await this.saveToLocalStorage(CUSTOM_FOODS_KEY, nextFoods);
+      }
+    } catch (error) {
+      if (!this.useIndexedDB) {
+        this.useIndexedDB = true;
+        await this.initializeIndexedDB();
+        await this.saveToIndexedDB(CUSTOM_FOOD_STORE, customFood);
+      } else {
+        throw new Error(`Failed to save custom food: ${error}`);
+      }
+    }
+
+    return customFood;
+  }
+
+  /**
+   * Load all saved custom foods.
+   */
+  async loadCustomFoods(): Promise<FoodItem[]> {
+    await this.ensureInitialized();
+
+    try {
+      if (this.useIndexedDB) {
+        return await this.loadAllFromIndexedDB(CUSTOM_FOOD_STORE);
+      }
+
+      const stored = await this.loadFromLocalStorage(CUSTOM_FOODS_KEY);
+      return Array.isArray(stored) ? stored : [];
+    } catch (error) {
+      console.warn(`Failed to load custom foods: ${error}`);
+      return [];
+    }
+  }
+
+  /**
+   * Delete a custom food by id.
+   */
+  async deleteCustomFood(foodId: string): Promise<void> {
+    await this.ensureInitialized();
+
+    if (!foodId) {
+      throw new Error('Custom food id is required');
+    }
+
+    try {
+      if (this.useIndexedDB) {
+        await this.removeFromIndexedDB(CUSTOM_FOOD_STORE, foodId);
+      } else {
+        const existing = await this.loadCustomFoods();
+        await this.saveToLocalStorage(
+          CUSTOM_FOODS_KEY,
+          existing.filter(food => food.id !== foodId)
+        );
+      }
+    } catch (error) {
+      throw new Error(`Failed to delete custom food: ${error}`);
+    }
+  }
+
+  /**
    * Clear all cached food items
    */
   async clearCache(): Promise<void> {
@@ -350,6 +446,21 @@ export class StorageServiceImpl implements StorageService {
       const request = store.put(data);
 
       request.onsuccess = () => resolve();
+      request.onerror = () => reject(request.error);
+    });
+  }
+
+  /**
+   * Load every record from an IndexedDB store
+   */
+  private async loadAllFromIndexedDB(storeName: string): Promise<any[]> {
+    const db = await this.getDB();
+    return new Promise((resolve, reject) => {
+      const transaction = db.transaction([storeName], 'readonly');
+      const store = transaction.objectStore(storeName);
+      const request = store.getAll();
+
+      request.onsuccess = () => resolve(request.result || []);
       request.onerror = () => reject(request.error);
     });
   }
