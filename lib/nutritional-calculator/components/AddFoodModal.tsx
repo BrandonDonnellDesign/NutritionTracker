@@ -4,11 +4,12 @@
  * Requirements: 1.5, 2.2, 3.1
  */
 
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { FoodItem } from '../types';
 import { BarcodeScanner } from './BarcodeScanner';
 import { FoodSearch } from './FoodSearch';
 import { UnitSelector } from './UnitSelector';
+import { CustomFoodList } from './CustomFoodList';
 import { FoodDatabaseServiceImpl } from '../services/food-database.service';
 import { NutritionCalculatorServiceImpl } from '../services/nutrition-calculator.service';
 import { SyncedStorageService } from '../services/synced-storage.service';
@@ -44,9 +45,31 @@ interface AddFoodModalProps {
   onClose: () => void;
   onFoodSelect: (food: FoodItem) => void;
   initialTab?: 'search' | 'scanner' | 'custom';
+  editingFood?: FoodItem | null;
+  onCustomFoodsChange?: () => void;
 }
 
-export function AddFoodModal({ isOpen, onClose, onFoodSelect, initialTab = 'search' }: AddFoodModalProps) {
+function emptyCustomForm() {
+  return {
+    name: '',
+    brand: '',
+    servingSize: '100',
+    servingUnit: 'g' as ServingUnit,
+    calories: '',
+    protein: '',
+    carbs: '',
+    fat: '',
+  };
+}
+
+export function AddFoodModal({
+  isOpen,
+  onClose,
+  onFoodSelect,
+  initialTab = 'search',
+  editingFood = null,
+  onCustomFoodsChange,
+}: AddFoodModalProps) {
   const [activeTab, setActiveTab] = useState<'search' | 'scanner' | 'custom'>(initialTab);
   const [selectedFood, setSelectedFood] = useState<FoodItem | null>(null);
   const [servingSize, setServingSize] = useState<number>(0);
@@ -54,15 +77,77 @@ export function AddFoodModal({ isOpen, onClose, onFoodSelect, initialTab = 'sear
   const [isScannerActive, setIsScannerActive] = useState(false);
   const [lookupError, setLookupError] = useState<string | null>(null);
   const [isLookingUp, setIsLookingUp] = useState(false);
-  const [customName, setCustomName] = useState('');
-  const [customBrand, setCustomBrand] = useState('');
-  const [customServingSize, setCustomServingSize] = useState('100');
-  const [customServingUnit, setCustomServingUnit] = useState<ServingUnit>('g');
-  const [customCalories, setCustomCalories] = useState('');
-  const [customProtein, setCustomProtein] = useState('');
-  const [customCarbs, setCustomCarbs] = useState('');
-  const [customFat, setCustomFat] = useState('');
+  const [customFoods, setCustomFoods] = useState<FoodItem[]>([]);
+  const [editingId, setEditingId] = useState<string | null>(editingFood?.id ?? null);
+  const [customName, setCustomName] = useState(editingFood?.name ?? '');
+  const [customBrand, setCustomBrand] = useState(editingFood?.brand ?? '');
+  const [customServingSize, setCustomServingSize] = useState(editingFood ? String(editingFood.servingSize) : '100');
+  const [customServingUnit, setCustomServingUnit] = useState<ServingUnit>(
+    editingFood ? toServingUnit(editingFood.servingUnit) : 'g'
+  );
+  const [customCalories, setCustomCalories] = useState(editingFood ? String(editingFood.nutritionalInfo.calories) : '');
+  const [customProtein, setCustomProtein] = useState(editingFood ? String(editingFood.nutritionalInfo.protein) : '');
+  const [customCarbs, setCustomCarbs] = useState(editingFood ? String(editingFood.nutritionalInfo.carbohydrates) : '');
+  const [customFat, setCustomFat] = useState(editingFood ? String(editingFood.nutritionalInfo.fat) : '');
   const [customError, setCustomError] = useState<string[] | null>(null);
+
+  const refreshCustomFoods = async () => {
+    try {
+      const storage = new SyncedStorageService();
+      const foods = await storage.loadCustomFoods();
+      setCustomFoods(foods);
+    } catch (error) {
+      console.error('Failed to load custom foods:', error);
+    }
+  };
+
+  useEffect(() => {
+    if (!isOpen) return;
+    let cancelled = false;
+
+    async function loadCustomFoods() {
+      try {
+        const storage = new SyncedStorageService();
+        const foods = await storage.loadCustomFoods();
+        if (!cancelled) setCustomFoods(foods);
+      } catch (error) {
+        console.error('Failed to load custom foods:', error);
+      }
+    }
+
+    void loadCustomFoods();
+    return () => {
+      cancelled = true;
+    };
+  }, [isOpen]);
+
+  const resetCustomForm = () => {
+    const empty = emptyCustomForm();
+    setEditingId(null);
+    setCustomName(empty.name);
+    setCustomBrand(empty.brand);
+    setCustomServingSize(empty.servingSize);
+    setCustomServingUnit(empty.servingUnit);
+    setCustomCalories(empty.calories);
+    setCustomProtein(empty.protein);
+    setCustomCarbs(empty.carbs);
+    setCustomFat(empty.fat);
+    setCustomError(null);
+  };
+
+  const startEditingCustomFood = (food: FoodItem) => {
+    setEditingId(food.id);
+    setCustomName(food.name);
+    setCustomBrand(food.brand ?? '');
+    setCustomServingSize(String(food.servingSize));
+    setCustomServingUnit(toServingUnit(food.servingUnit));
+    setCustomCalories(String(food.nutritionalInfo.calories));
+    setCustomProtein(String(food.nutritionalInfo.protein));
+    setCustomCarbs(String(food.nutritionalInfo.carbohydrates));
+    setCustomFat(String(food.nutritionalInfo.fat));
+    setCustomError(null);
+    setActiveTab('custom');
+  };
 
   const applyPreferredUnit = (food: FoodItem) => {
     const originalUnit = toServingUnit(food.servingUnit);
@@ -84,14 +169,12 @@ export function AddFoodModal({ isOpen, onClose, onFoodSelect, initialTab = 'sear
     }
   };
 
-  // Handle food selection from search or scanner
   const handleFoodSelect = (food: FoodItem) => {
     setSelectedFood(food);
     setLookupError(null);
     applyPreferredUnit(food);
   };
 
-  // Handle barcode scan success using the same lookup path as the main scanner
   const handleScanSuccess = async (barcode: string) => {
     setIsScannerActive(false);
     setIsLookingUp(true);
@@ -114,26 +197,20 @@ export function AddFoodModal({ isOpen, onClose, onFoodSelect, initialTab = 'sear
     }
   };
 
-  // Handle barcode scan error
   const handleScanError = (error: string) => {
     console.error('Scan error:', error);
     setLookupError(error);
   };
 
-  // Handle adding food to log
   const handleAddFood = () => {
     if (selectedFood) {
-      // Calculate the actual serving size in the original unit
       let adjustedServingSize: number;
       
       if (servingUnit === 'serving') {
-        // If unit is 'serving', multiply by original serving size
         adjustedServingSize = servingSize * selectedFood.servingSize;
       } else if (servingUnit === selectedFood.servingUnit) {
-        // Same unit as original
         adjustedServingSize = servingSize;
       } else {
-        // Convert serving size to original unit
         adjustedServingSize = convertUnits(servingSize, servingUnit, toServingUnit(selectedFood.servingUnit));
       }
 
@@ -143,12 +220,10 @@ export function AddFoodModal({ isOpen, onClose, onFoodSelect, initialTab = 'sear
         adjustedServingSize
       );
 
-      // Keep original serving metadata on the food item, but pass scaled
-      // nutrition and the chosen serving so the log entry matches the preview.
       const foodToAdd = {
         ...selectedFood,
         servingSize: adjustedServingSize,
-        servingUnit: selectedFood.servingUnit, // Keep original unit for calculations
+        servingUnit: selectedFood.servingUnit,
         nutritionalInfo: scaledNutrition,
       };
       
@@ -159,7 +234,7 @@ export function AddFoodModal({ isOpen, onClose, onFoodSelect, initialTab = 'sear
 
   const handleSaveCustomFood = async () => {
     const draft: FoodItem = {
-      id: `custom-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`,
+      id: editingId || `custom-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`,
       name: customName,
       brand: customBrand || undefined,
       servingSize: parseFloat(customServingSize),
@@ -183,42 +258,51 @@ export function AddFoodModal({ isOpen, onClose, onFoodSelect, initialTab = 'sear
     try {
       const storage = new SyncedStorageService();
       const saved = await storage.saveCustomFood(draft);
-      handleFoodSelect(saved);
       setCustomError(null);
-      setActiveTab('search');
+      resetCustomForm();
+      await refreshCustomFoods();
+      onCustomFoodsChange?.();
+      setActiveTab('custom');
     } catch (error) {
       setCustomError([error instanceof Error ? error.message : 'Failed to save custom food']);
     }
   };
 
-  // Handle unit change
+  const handleDeleteCustomFood = async (foodId: string) => {
+    try {
+      const storage = new SyncedStorageService();
+      await storage.deleteCustomFood(foodId);
+      if (editingId === foodId) resetCustomForm();
+      if (selectedFood?.id === foodId) setSelectedFood(null);
+      await refreshCustomFoods();
+      onCustomFoodsChange?.();
+    } catch (error) {
+      setCustomError([error instanceof Error ? error.message : 'Failed to delete custom food']);
+    }
+  };
+
   const handleUnitChange = (newUnit: ServingUnit) => {
     if (selectedFood && servingUnit !== newUnit) {
       let convertedSize: number;
       
       if (newUnit === 'serving') {
-        // Converting to serving: 1 serving = original serving size
         convertedSize = servingUnit === selectedFood.servingUnit 
           ? servingSize / selectedFood.servingSize 
-          : 1; // Default to 1 serving if converting from a different unit type
+          : 1;
       } else if (servingUnit === 'serving') {
-        // Converting from serving: multiply by original serving size
         convertedSize = servingSize * selectedFood.servingSize;
-        // If the target unit is different from the original, convert it
         if (newUnit !== selectedFood.servingUnit) {
           convertedSize = convertUnits(convertedSize, toServingUnit(selectedFood.servingUnit), newUnit);
         }
       } else {
-        // Regular unit conversion
         convertedSize = convertUnits(servingSize, servingUnit, newUnit);
       }
       
-      setServingSize(Math.round(convertedSize * 100) / 100); // Round to 2 decimal places
+      setServingSize(Math.round(convertedSize * 100) / 100);
       setServingUnit(newUnit);
     }
   };
 
-  // Handle tab change
   const handleTabChange = (tab: string) => {
     setActiveTab(tab as 'search' | 'scanner' | 'custom');
     if (tab === 'scanner') {
@@ -228,21 +312,16 @@ export function AddFoodModal({ isOpen, onClose, onFoodSelect, initialTab = 'sear
     }
   };
 
-  // Calculate adjusted nutritional values
   const getAdjustedNutrition = () => {
     if (!selectedFood) return null;
     
-    // Calculate the actual serving size in the original unit
     let adjustedServingSize: number;
     
     if (servingUnit === 'serving') {
-      // If unit is 'serving', multiply by original serving size
       adjustedServingSize = servingSize * selectedFood.servingSize;
     } else if (servingUnit === selectedFood.servingUnit) {
-      // Same unit as original
       adjustedServingSize = servingSize;
     } else {
-      // Convert current serving size back to original unit for calculation
       adjustedServingSize = convertUnits(servingSize, servingUnit, toServingUnit(selectedFood.servingUnit));
     }
     
@@ -259,7 +338,7 @@ export function AddFoodModal({ isOpen, onClose, onFoodSelect, initialTab = 'sear
 
   return (
     <Dialog open={isOpen} onOpenChange={onClose}>
-      <DialogContent className="max-w-4xl max-h-[90vh] flex flex-col">
+      <DialogContent className="flex max-h-[90vh] max-w-4xl flex-col overflow-hidden">
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2 text-xl">
             <Plus className="h-5 w-5" />
@@ -270,31 +349,31 @@ export function AddFoodModal({ isOpen, onClose, onFoodSelect, initialTab = 'sear
           </DialogDescription>
         </DialogHeader>
 
-        <div className="flex-1 overflow-y-auto">
-          <Tabs value={activeTab} onValueChange={handleTabChange} className="h-full flex flex-col">
-            <TabsList className="grid w-full grid-cols-3 mb-4">
-              <TabsTrigger value="search" className="flex items-center gap-2">
+        <div className="min-h-0 flex-1 overflow-y-auto">
+          <Tabs value={activeTab} onValueChange={handleTabChange} className="flex flex-col">
+            <TabsList className="mb-4 grid h-auto w-full grid-cols-3">
+              <TabsTrigger value="search" className="flex items-center gap-1 px-1 text-xs sm:gap-2 sm:px-3 sm:text-sm">
                 <Search className="h-4 w-4" />
                 Search Food
               </TabsTrigger>
-              <TabsTrigger value="scanner" className="flex items-center gap-2">
+              <TabsTrigger value="scanner" className="flex items-center gap-1 px-1 text-xs sm:gap-2 sm:px-3 sm:text-sm">
                 <Scan className="h-4 w-4" />
                 Scan Barcode
               </TabsTrigger>
-              <TabsTrigger value="custom" className="flex items-center gap-2">
+              <TabsTrigger value="custom" className="flex items-center gap-1 px-1 text-xs sm:gap-2 sm:px-3 sm:text-sm">
                 <Plus className="h-4 w-4" />
                 Custom Food
               </TabsTrigger>
             </TabsList>
 
             {(lookupError || isLookingUp) && (
-              <p className="mb-3 text-sm text-red-600 dark:text-red-400">
+              <p className="mb-3 text-sm text-[var(--danger)]">
                 {isLookingUp ? 'Looking up barcode…' : lookupError}
               </p>
             )}
 
-            <div className="flex-1 min-h-0">
-              <TabsContent value="search" className="h-full mt-0">
+            <div>
+              <TabsContent value="search" className="mt-0 h-full">
                 <div className="h-full">
                   <FoodSearch
                     onFoodSelect={handleFoodSelect}
@@ -303,7 +382,7 @@ export function AddFoodModal({ isOpen, onClose, onFoodSelect, initialTab = 'sear
                 </div>
               </TabsContent>
 
-              <TabsContent value="scanner" className="h-full mt-0">
+              <TabsContent value="scanner" className="mt-0 h-full">
                 <div className="h-full">
                   <BarcodeScanner
                     onScanSuccess={handleScanSuccess}
@@ -313,91 +392,114 @@ export function AddFoodModal({ isOpen, onClose, onFoodSelect, initialTab = 'sear
                 </div>
               </TabsContent>
 
-              <TabsContent value="custom" className="h-full mt-0">
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                  <div className="space-y-1">
-                    <Label htmlFor="custom-food-name">Name</Label>
-                    <Input id="custom-food-name" value={customName} onChange={(e) => setCustomName(e.target.value)} />
+              <TabsContent value="custom" className="mt-0 h-full">
+                <div className="space-y-6">
+                  <div>
+                    <h3 className="mb-3 text-sm font-semibold text-[var(--text)]">
+                      {editingId ? 'Edit custom food' : 'New custom food'}
+                    </h3>
+                    <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+                      <div>
+                        <Label htmlFor="custom-food-name" className="label">Name</Label>
+                        <Input id="custom-food-name" value={customName} onChange={(e) => setCustomName(e.target.value)} />
+                      </div>
+                      <div>
+                        <Label htmlFor="custom-food-brand" className="label">Brand (optional)</Label>
+                        <Input id="custom-food-brand" value={customBrand} onChange={(e) => setCustomBrand(e.target.value)} />
+                      </div>
+                      <div>
+                        <Label htmlFor="custom-serving-size" className="label">Serving size</Label>
+                        <Input id="custom-serving-size" type="number" min="0.1" step="0.1" value={customServingSize} onChange={(e) => setCustomServingSize(e.target.value)} />
+                      </div>
+                      <div>
+                        <Label htmlFor="custom-serving-unit" className="label">Serving unit</Label>
+                        <UnitSelector
+                          currentUnit={customServingUnit}
+                          onUnitChange={setCustomServingUnit}
+                          className="w-full"
+                        />
+                      </div>
+                      <div>
+                        <Label htmlFor="custom-calories" className="label">Calories</Label>
+                        <Input id="custom-calories" type="number" min="0" value={customCalories} onChange={(e) => setCustomCalories(e.target.value)} />
+                      </div>
+                      <div>
+                        <Label htmlFor="custom-protein" className="label">Protein (g)</Label>
+                        <Input id="custom-protein" type="number" min="0" value={customProtein} onChange={(e) => setCustomProtein(e.target.value)} />
+                      </div>
+                      <div>
+                        <Label htmlFor="custom-carbs" className="label">Carbohydrates (g)</Label>
+                        <Input id="custom-carbs" type="number" min="0" value={customCarbs} onChange={(e) => setCustomCarbs(e.target.value)} />
+                      </div>
+                      <div>
+                        <Label htmlFor="custom-fat" className="label">Fat (g)</Label>
+                        <Input id="custom-fat" type="number" min="0" value={customFat} onChange={(e) => setCustomFat(e.target.value)} />
+                      </div>
+                    </div>
+                    {customError && (
+                      <ul className="mt-3 list-disc pl-5 text-sm text-[var(--danger)]">
+                        {customError.map((message) => (
+                          <li key={message}>{message}</li>
+                        ))}
+                      </ul>
+                    )}
+                    <div className="mt-4 flex flex-wrap gap-2">
+                      <Button type="button" onClick={() => void handleSaveCustomFood()}>
+                        {editingId ? 'Update custom food' : 'Save custom food'}
+                      </Button>
+                      {editingId && (
+                        <Button type="button" variant="outline" onClick={resetCustomForm}>
+                          Cancel edit
+                        </Button>
+                      )}
+                    </div>
                   </div>
-                  <div className="space-y-1">
-                    <Label htmlFor="custom-food-brand">Brand (optional)</Label>
-                    <Input id="custom-food-brand" value={customBrand} onChange={(e) => setCustomBrand(e.target.value)} />
-                  </div>
-                  <div className="space-y-1">
-                    <Label htmlFor="custom-serving-size">Serving size</Label>
-                    <Input id="custom-serving-size" type="number" min="0.1" step="0.1" value={customServingSize} onChange={(e) => setCustomServingSize(e.target.value)} />
-                  </div>
-                  <div className="space-y-1">
-                    <Label htmlFor="custom-serving-unit">Serving unit</Label>
-                    <UnitSelector
-                      currentUnit={customServingUnit}
-                      onUnitChange={setCustomServingUnit}
-                      className="w-full"
+
+                  <div>
+                    <h3 className="mb-3 text-sm font-semibold text-[var(--text)]">Saved custom foods</h3>
+                    <CustomFoodList
+                      foods={customFoods}
+                      onEdit={startEditingCustomFood}
+                      onDelete={(foodId) => void handleDeleteCustomFood(foodId)}
+                      onSelect={(food) => {
+                        handleFoodSelect(food);
+                        setActiveTab('search');
+                      }}
                     />
                   </div>
-                  <div className="space-y-1">
-                    <Label htmlFor="custom-calories">Calories</Label>
-                    <Input id="custom-calories" type="number" min="0" value={customCalories} onChange={(e) => setCustomCalories(e.target.value)} />
-                  </div>
-                  <div className="space-y-1">
-                    <Label htmlFor="custom-protein">Protein (g)</Label>
-                    <Input id="custom-protein" type="number" min="0" value={customProtein} onChange={(e) => setCustomProtein(e.target.value)} />
-                  </div>
-                  <div className="space-y-1">
-                    <Label htmlFor="custom-carbs">Carbohydrates (g)</Label>
-                    <Input id="custom-carbs" type="number" min="0" value={customCarbs} onChange={(e) => setCustomCarbs(e.target.value)} />
-                  </div>
-                  <div className="space-y-1">
-                    <Label htmlFor="custom-fat">Fat (g)</Label>
-                    <Input id="custom-fat" type="number" min="0" value={customFat} onChange={(e) => setCustomFat(e.target.value)} />
-                  </div>
                 </div>
-                {customError && (
-                  <ul className="mt-3 list-disc pl-5 text-sm text-red-600 dark:text-red-400">
-                    {customError.map((message) => (
-                      <li key={message}>{message}</li>
-                    ))}
-                  </ul>
-                )}
-                <Button type="button" className="mt-4" onClick={() => void handleSaveCustomFood()}>
-                  Save custom food
-                </Button>
               </TabsContent>
             </div>
           </Tabs>
-        </div>
 
-        {/* Selected Food Preview */}
-        {selectedFood && (
-          <div className="border-t pt-6 mt-6">
+        {selectedFood && activeTab !== 'custom' && (
+          <div className="mt-4 border-t border-[var(--border)] pt-4">
             <div className="space-y-4">
-              <div className="flex items-center gap-2 mb-4">
+              <div className="mb-2 flex items-center gap-2">
                 <Calculator className="h-4 w-4" />
                 <h3 className="text-lg font-semibold">Selected Food</h3>
               </div>
               
-              <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-                {/* Food Info */}
+              <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
                 <div className="space-y-4">
-                  <div className="p-4 rounded-lg border bg-card">
+                  <div className="rounded-[8px] border border-[var(--border)] p-4">
                     <div className="space-y-2">
-                      <h4 className="font-semibold text-lg">{selectedFood.name}</h4>
+                      <h4 className="text-lg font-semibold">{selectedFood.name}</h4>
                       {selectedFood.brand && (
-                        <p className="text-sm text-gray-600 dark:text-gray-400">{selectedFood.brand}</p>
+                        <p className="text-sm text-[var(--muted)]">{selectedFood.brand}</p>
                       )}
-                      <div className="flex items-center gap-2 text-sm text-gray-600 dark:text-gray-400">
+                      <div className="flex items-center gap-2 text-sm text-[var(--muted)]">
                         <span>Original serving:</span>
-                        <span className="font-medium">
+                        <span className="font-medium text-[var(--text)]">
                           {selectedFood.servingSize} {selectedFood.servingUnit}
                         </span>
                       </div>
                     </div>
                   </div>
 
-                  {/* Serving Size Input */}
                   <div className="space-y-2">
                     <Label htmlFor="serving-size">Adjust Serving Size</Label>
-                    <div className="flex items-center gap-2">
+                    <div className="flex flex-wrap items-center gap-2">
                       <Input
                         id="serving-size"
                         type="number"
@@ -414,41 +516,40 @@ export function AddFoodModal({ isOpen, onClose, onFoodSelect, initialTab = 'sear
                         className="w-32"
                       />
                     </div>
-                    <p className="text-xs text-gray-500 dark:text-gray-400">
+                    <p className="text-xs text-[var(--muted)]">
                       Original: {selectedFood.servingSize} {formatUnit(selectedFood.servingSize, toServingUnit(selectedFood.servingUnit))}
                     </p>
                   </div>
                 </div>
 
-                {/* Nutritional Info */}
                 <div className="space-y-4">
-                  <div className="p-4 rounded-lg border bg-card">
-                    <h5 className="font-medium mb-3">Nutritional Information</h5>
+                  <div className="rounded-[8px] border border-[var(--border)] p-4">
+                    <h5 className="mb-3 font-semibold">Nutritional Information</h5>
                     {adjustedNutrition && (
-                      <div className="grid grid-cols-2 gap-4">
-                        <div className="text-center p-3 rounded-md bg-blue-50 dark:bg-blue-900/20">
-                          <div className="text-2xl font-bold text-blue-600 dark:text-blue-400">
+                      <div className="grid grid-cols-2 gap-3">
+                        <div className="rounded-[8px] border border-[var(--border)] bg-[var(--surface-2)] p-3 text-center">
+                          <div className="text-2xl font-semibold text-[var(--text)]">
                             {adjustedNutrition.calories}
                           </div>
-                          <div className="text-xs text-gray-600 dark:text-gray-400">calories</div>
+                          <div className="text-xs text-[var(--muted)]">calories</div>
                         </div>
-                        <div className="text-center p-3 rounded-md bg-gray-100 dark:bg-gray-700">
+                        <div className="rounded-[8px] border border-[var(--border)] p-3 text-center">
                           <div className="text-lg font-semibold">
                             {adjustedNutrition.protein}g
                           </div>
-                          <div className="text-xs text-gray-600 dark:text-gray-400">protein</div>
+                          <div className="text-xs text-[var(--muted)]">protein</div>
                         </div>
-                        <div className="text-center p-3 rounded-md bg-gray-100 dark:bg-gray-700">
+                        <div className="rounded-[8px] border border-[var(--border)] p-3 text-center">
                           <div className="text-lg font-semibold">
                             {adjustedNutrition.carbohydrates}g
                           </div>
-                          <div className="text-xs text-gray-600 dark:text-gray-400">carbs</div>
+                          <div className="text-xs text-[var(--muted)]">carbs</div>
                         </div>
-                        <div className="text-center p-3 rounded-md bg-gray-100 dark:bg-gray-700">
+                        <div className="rounded-[8px] border border-[var(--border)] p-3 text-center">
                           <div className="text-lg font-semibold">
                             {adjustedNutrition.fat}g
                           </div>
-                          <div className="text-xs text-gray-600 dark:text-gray-400">fat</div>
+                          <div className="text-xs text-[var(--muted)]">fat</div>
                         </div>
                       </div>
                     )}
@@ -458,8 +559,9 @@ export function AddFoodModal({ isOpen, onClose, onFoodSelect, initialTab = 'sear
             </div>
           </div>
         )}
+        </div>
 
-        <DialogFooter className="mt-6">
+        <DialogFooter className="mt-4">
           <Button variant="outline" onClick={onClose}>
             Cancel
           </Button>

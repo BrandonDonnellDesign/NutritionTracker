@@ -320,10 +320,6 @@ describe('FoodLog', () => {
 
   describe('Error Handling', () => {
     it('should prevent saving invalid serving sizes', () => {
-      // Mock alert
-      const originalAlert = window.alert;
-      window.alert = jest.fn();
-
       render(
         <FoodLog
           date={testDate}
@@ -333,23 +329,17 @@ describe('FoodLog', () => {
         />
       );
 
-      // Enter edit mode
       const editButton = screen.getByTitle('Edit serving size');
       fireEvent.click(editButton);
 
-      // Set invalid serving size (0)
       const input = screen.getByDisplayValue('150');
       fireEvent.change(input, { target: { value: '0' } });
 
-      // Try to save
       const saveButton = screen.getByTitle('Save changes');
       fireEvent.click(saveButton);
 
-      expect(window.alert).toHaveBeenCalledWith('Serving size must be greater than 0');
+      expect(screen.getByRole('alert')).toHaveTextContent('Serving size must be greater than 0');
       expect(mockOnEntryUpdate).not.toHaveBeenCalled();
-
-      // Restore original alert
-      window.alert = originalAlert;
     });
   });
 });

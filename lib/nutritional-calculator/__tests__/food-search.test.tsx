@@ -418,6 +418,34 @@ describe('FoodSearch Component', () => {
       expect(input.value).toBe('Apple');
       expect(input).toHaveAttribute('aria-expanded', 'false');
     });
+
+    it('clears the search box after selecting a food when clearOnSelect is set', async () => {
+      const mockSearchByName = jest.fn().mockResolvedValue(mockSearchResult);
+      const { FoodDatabaseServiceImpl } = require('../services/food-database.service');
+      FoodDatabaseServiceImpl.mockImplementation(() => ({
+        searchByName: mockSearchByName
+      }));
+
+      const user = userEvent.setup({ advanceTimers: jest.advanceTimersByTime });
+      render(<FoodSearch onFoodSelect={mockOnFoodSelect} clearOnSelect />);
+
+      const input = screen.getByRole('combobox') as HTMLInputElement;
+      await user.type(input, 'apple');
+
+      act(() => {
+        jest.advanceTimersByTime(300);
+      });
+
+      await waitFor(() => {
+        expect(screen.getByText('Apple')).toBeInTheDocument();
+      });
+
+      await user.click(screen.getByText('Apple'));
+
+      expect(input.value).toBe('');
+      expect(input).toHaveAttribute('aria-expanded', 'false');
+      expect(mockOnFoodSelect).toHaveBeenCalledWith(mockFoodItems[0]);
+    });
   });
 
   describe('Error Handling', () => {

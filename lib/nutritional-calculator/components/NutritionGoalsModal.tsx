@@ -52,13 +52,15 @@ const PRESET_GOALS = {
 export function NutritionGoalsModal({ isOpen, onClose, currentGoals, onSave }: NutritionGoalsModalProps) {
   const [goals, setGoals] = useState<NutritionGoals>(currentGoals);
   const [selectedPreset, setSelectedPreset] = useState<string>('');
+  const [error, setError] = useState<string | null>(null);
 
   const handleSave = () => {
-    // Validate goals
     if (goals.calories <= 0 || goals.protein <= 0 || goals.carbohydrates <= 0 || goals.fat <= 0) {
-      alert('All nutrition goals must be greater than 0');
+      setError('All nutrition goals must be greater than 0');
       return;
     }
+
+    setError(null);
 
     onSave(goals);
     onClose();
@@ -78,11 +80,12 @@ export function NutritionGoalsModal({ isOpen, onClose, currentGoals, onSave }: N
     const numValue = parseFloat(value) || 0;
     setGoals(prev => ({ ...prev, [field]: numValue }));
     setSelectedPreset(''); // Clear preset selection when manually editing
+    setError(null);
   };
 
   return (
     <Dialog open={isOpen} onOpenChange={onClose}>
-      <DialogContent className="max-w-2xl max-h-[90vh] flex flex-col">
+      <DialogContent className="flex max-h-[90vh] max-w-2xl flex-col overflow-hidden">
         <DialogHeader className="shrink-0">
           <DialogTitle className="flex items-center gap-2">
             <Target className="h-5 w-5" />
@@ -97,7 +100,7 @@ export function NutritionGoalsModal({ isOpen, onClose, currentGoals, onSave }: N
           {/* Preset Goals */}
           <div>
             <Label className="text-base font-medium mb-3 block">Quick Presets</Label>
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
+            <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3">
               {Object.entries(PRESET_GOALS).map(([key, preset]) => (
                 <Button
                   key={key}
@@ -112,8 +115,8 @@ export function NutritionGoalsModal({ isOpen, onClose, currentGoals, onSave }: N
               ))}
             </div>
             {selectedPreset === 'bariatricSurgery' && (
-              <div className="mt-3 p-3 bg-blue-50 dark:bg-blue-900/20 border border-blue-200 dark:border-blue-800 rounded-lg">
-                <p className="text-sm text-blue-800 dark:text-blue-200">
+              <div className="mt-3 rounded-[8px] border border-[var(--border)] bg-[var(--surface-2)] p-3">
+                <p className="text-sm text-[var(--muted)]">
                   <strong>Note:</strong> This preset is designed for post-bariatric surgery patients. 
                   Please consult with your healthcare provider to ensure these targets align with your specific recovery plan and nutritional needs.
                 </p>
@@ -137,11 +140,11 @@ export function NutritionGoalsModal({ isOpen, onClose, currentGoals, onSave }: N
                   step="50"
                   className="pr-12"
                 />
-                <span className="absolute right-3 top-1/2 transform -translate-y-1/2 text-sm text-gray-500 dark:text-gray-400">
+                <span className="absolute right-3 top-1/2 -translate-y-1/2 text-sm text-[var(--muted)]">
                   kcal
                 </span>
               </div>
-              <p className="text-xs text-gray-500 dark:text-gray-400">Recommended: 1500-3000 kcal</p>
+              <p className="text-xs text-[var(--muted)]">Recommended: 1500-3000 kcal</p>
             </div>
 
             {/* Protein */}
@@ -158,11 +161,11 @@ export function NutritionGoalsModal({ isOpen, onClose, currentGoals, onSave }: N
                   step="5"
                   className="pr-8"
                 />
-                <span className="absolute right-3 top-1/2 transform -translate-y-1/2 text-sm text-gray-500 dark:text-gray-400">
+                <span className="absolute right-3 top-1/2 -translate-y-1/2 text-sm text-[var(--muted)]">
                   g
                 </span>
               </div>
-              <p className="text-xs text-gray-500 dark:text-gray-400">Recommended: 100-200g</p>
+              <p className="text-xs text-[var(--muted)]">Recommended: 100-200g</p>
             </div>
 
             {/* Carbohydrates */}
@@ -179,11 +182,11 @@ export function NutritionGoalsModal({ isOpen, onClose, currentGoals, onSave }: N
                   step="10"
                   className="pr-8"
                 />
-                <span className="absolute right-3 top-1/2 transform -translate-y-1/2 text-sm text-gray-500 dark:text-gray-400">
+                <span className="absolute right-3 top-1/2 -translate-y-1/2 text-sm text-[var(--muted)]">
                   g
                 </span>
               </div>
-              <p className="text-xs text-gray-500 dark:text-gray-400">Recommended: 150-400g</p>
+              <p className="text-xs text-[var(--muted)]">Recommended: 150-400g</p>
             </div>
 
             {/* Fat */}
@@ -200,39 +203,43 @@ export function NutritionGoalsModal({ isOpen, onClose, currentGoals, onSave }: N
                   step="5"
                   className="pr-8"
                 />
-                <span className="absolute right-3 top-1/2 transform -translate-y-1/2 text-sm text-gray-500 dark:text-gray-400">
+                <span className="absolute right-3 top-1/2 -translate-y-1/2 text-sm text-[var(--muted)]">
                   g
                 </span>
               </div>
-              <p className="text-xs text-gray-500 dark:text-gray-400">Recommended: 40-100g</p>
+              <p className="text-xs text-[var(--muted)]">Recommended: 40-100g</p>
             </div>
           </div>
 
           {/* Preview */}
-          <div className="bg-gray-50 dark:bg-gray-700/50 rounded-lg p-4">
-            <h4 className="font-medium mb-3">Goal Preview</h4>
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-center">
+          <div className="rounded-[8px] border border-[var(--border)] bg-[var(--surface-2)] p-4">
+            <h4 className="mb-3 font-semibold text-[var(--text)]">Goal Preview</h4>
+            <div className="grid grid-cols-2 gap-3 text-center sm:grid-cols-4">
               <div>
-                <div className="text-2xl font-bold text-blue-600 dark:text-blue-400">{goals.calories}</div>
-                <div className="text-xs text-gray-500 dark:text-gray-400">calories</div>
+                <div className="text-2xl font-semibold text-[var(--text)]">{goals.calories}</div>
+                <div className="text-xs text-[var(--muted)]">calories</div>
               </div>
               <div>
-                <div className="text-2xl font-bold text-blue-600 dark:text-blue-400">{goals.protein}g</div>
-                <div className="text-xs text-gray-500 dark:text-gray-400">protein</div>
+                <div className="text-2xl font-semibold text-[var(--text)]">{goals.protein}g</div>
+                <div className="text-xs text-[var(--muted)]">protein</div>
               </div>
               <div>
-                <div className="text-2xl font-bold text-blue-600 dark:text-blue-400">{goals.carbohydrates}g</div>
-                <div className="text-xs text-gray-500 dark:text-gray-400">carbs</div>
+                <div className="text-2xl font-semibold text-[var(--text)]">{goals.carbohydrates}g</div>
+                <div className="text-xs text-[var(--muted)]">carbs</div>
               </div>
               <div>
-                <div className="text-2xl font-bold text-blue-600 dark:text-blue-400">{goals.fat}g</div>
-                <div className="text-xs text-gray-500 dark:text-gray-400">fat</div>
+                <div className="text-2xl font-semibold text-[var(--text)]">{goals.fat}g</div>
+                <div className="text-xs text-[var(--muted)]">fat</div>
               </div>
             </div>
           </div>
         </div>
 
-        <DialogFooter className="shrink-0 mt-6 pt-4 border-t border-gray-200 dark:border-gray-700 flex-col sm:flex-row gap-2">
+        {error && (
+          <p role="alert" className="text-sm text-[var(--danger)]">{error}</p>
+        )}
+
+        <DialogFooter className="mt-6 shrink-0 gap-2 border-t border-[var(--border)] pt-4 sm:flex-row">
           <Button variant="outline" onClick={handleReset} className="flex items-center gap-2 w-full sm:w-auto">
             <RotateCcw className="h-4 w-4" />
             Reset to Default

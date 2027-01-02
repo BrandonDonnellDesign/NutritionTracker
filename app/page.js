@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useState, useEffect, useMemo } from 'react';
-import { ChevronLeft, ChevronRight, Flame, Moon, Plus, ScanLine, Search, Settings2, Sun, Target } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Moon, Plus, ScanLine, Search, Settings2, Sun, Target } from 'lucide-react';
 import { 
   BarcodeScanner, 
   FoodSearch, 
@@ -11,37 +11,50 @@ import {
   UnitPreferencesModal,
   NutritionGoalsModal,
   ErrorBoundary,
-  AccountControls
+  AccountControls,
+  CustomFoodList,
+  ToastProvider,
+  useToast
 } from '../lib/nutritional-calculator/components';
 import { 
   NutritionCalculatorServiceImpl
 } from '../lib/nutritional-calculator/services';
 import { SyncedStorageService, setSyncSignedIn } from '../lib/nutritional-calculator/services/synced-storage.service';
-import { getUserPreferredUnits } from '../lib/nutritional-calculator/utils/units';
 import { NutritionGoalsService } from '../lib/nutritional-calculator/services/nutrition-goals.service';
-import { ThemeProvider, useTheme } from '../lib/nutritional-calculator/contexts/ThemeContext';
+import { ThemeProvider, useTheme, isTheme } from '../lib/nutritional-calculator/contexts/ThemeContext';
+import { syncPreferencesToAccount } from '../lib/nutritional-calculator/utils/preferences-sync';
 
 function NutritionalCalculatorContent() {
-  // Theme
-  const { theme, toggleTheme } = useTheme();
+  const { theme, toggleTheme, setTheme } = useTheme();
+  const { showToast } = useToast();
 
-  // State management
   const [currentDate, setCurrentDate] = useState(new Date());
   const [foodLogEntries, setFoodLogEntries] = useState([]);
   const [isAddFoodModalOpen, setIsAddFoodModalOpen] = useState(false);
+  const [editingCustomFood, setEditingCustomFood] = useState(null);
+  const [customFoodModalTab, setCustomFoodModalTab] = useState('custom');
   const [isUnitPreferencesOpen, setIsUnitPreferencesOpen] = useState(false);
   const [isNutritionGoalsOpen, setIsNutritionGoalsOpen] = useState(false);
   const [nutritionGoals, setNutritionGoals] = useState(() => NutritionGoalsService.loadGoals());
-  const [activeTab, setActiveTab] = useState('search'); // 'scanner', 'search'
+  const [activeTab, setActiveTab] = useState('search');
   const [isScannerActive, setIsScannerActive] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
   const [unitPreferencesVersion, setUnitPreferencesVersion] = useState(0);
   const [signedIn, setSignedIn] = useState(false);
+  const [customFoods, setCustomFoods] = useState([]);
 
-  // Services
   const [nutritionService] = useState(() => new NutritionCalculatorServiceImpl());
   const [storageService] = useState(() => new SyncedStorageService(false));
+
+  const refreshCustomFoods = async () => {
+    try {
+      const foods = await storageService.loadCustomFoods();
+      setCustomFoods(foods);
+    } catch (err) {
+      console.error('Error loading custom foods:', err);
+    }
+  };
 
   useEffect(() => {
     if (!signedIn) return;
@@ -65,6 +78,9 @@ function NutritionalCalculatorContent() {
             localStorage.setItem('nutritional_calculator_units', JSON.stringify(body.preferences.units));
             setUnitPreferencesVersion((version) => version + 1);
           }
+          if (isTheme(body.preferences?.theme)) {
+            setTheme(body.preferences.theme);
+          }
         }
       } catch (err) {
         console.error('Error loading account profile:', err);
@@ -72,9 +88,8 @@ function NutritionalCalculatorContent() {
     }
 
     void loadRemoteProfile();
-  }, [signedIn]);
+  }, [signedIn, setTheme]);
 
-  // Load food log for current date
   useEffect(() => {
     let cancelled = false;
 
@@ -91,7 +106,17 @@ function NutritionalCalculatorContent() {
       }
     }
 
+    async function loadCustomFoods() {
+      try {
+        const foods = await storageService.loadCustomFoods();
+        if (!cancelled) setCustomFoods(foods);
+      } catch (err) {
+        console.error('Error loading custom foods:', err);
+      }
+    }
+
     void loadFoodLog();
+    void loadCustomFoods();
     return () => { cancelled = true; };
   }, [currentDate, storageService, signedIn]);
 
@@ -109,12 +134,12 @@ function NutritionalCalculatorContent() {
     } catch (err) {
       setFoodLogEntries(previousEntries);
       setError('Failed to save food log. Your last change was not stored.');
+      showToast('Failed to save food log. Your last change was not stored.', 'error');
       console.error('Error saving food log:', err);
     }
   };
 
   const handleFoodSelect = (food) => {
-    // Scale nutrition to the chosen serving so logged values match the preview.
     const nutritionalValues = nutritionService.calculateNutritionForServing(
       food.nutritionalInfo,
       food.servingSize,
@@ -134,10 +159,11 @@ function NutritionalCalculatorContent() {
     const updatedEntries = [...foodLogEntries, newEntry];
     persistFoodLog(updatedEntries, previousEntries);
     setIsAddFoodModalOpen(false);
+    setEditingCustomFood(null);
+    showToast(`${food.name} added to the log`, 'success');
   };
 
   const handleEntryUpdate = (updatedEntry) => {
-    // Recalculate nutritional values based on new serving size
     const updatedNutrition = nutritionService.calculateNutritionForServing(
       updatedEntry.foodItem.nutritionalInfo,
       updatedEntry.foodItem.servingSize,
@@ -164,40 +190,38 @@ function NutritionalCalculatorContent() {
   };
 
   const handleScanSuccess = async (barcode) => {
-    console.log('Barcode scanned:', barcode);
     setIsScannerActive(true);
-    setActiveTab('search'); // Switch back to search tab
+    setActiveTab('search');
     
     try {
-      // Import the food database service
       const { FoodDatabaseServiceImpl } = await import('../lib/nutritional-calculator/services');
       const foodService = new FoodDatabaseServiceImpl();
-      
-      // Look up the food by barcode
       const food = await foodService.searchByBarcode(barcode);
       
       if (food) {
-        // Automatically add the food to the log
         handleFoodSelect(food);
       } else {
-        setError(`No food found for barcode: ${barcode}. Try searching manually.`);
+        const message = `No food found for barcode: ${barcode}. Try searching manually.`;
+        setError(message);
+        showToast(message, 'error');
       }
     } catch (err) {
       console.error('Error looking up barcode:', err);
-      setError(`Failed to look up barcode: ${barcode}. Try searching manually.`);
+      const message = `Failed to look up barcode: ${barcode}. Try searching manually.`;
+      setError(message);
+      showToast(message, 'error');
     }
   };
 
-  const handleScanError = (error) => {
-    console.error('Scan error:', error);
-    setError(error);
+  const handleScanError = (scanError) => {
+    console.error('Scan error:', scanError);
+    showToast(scanError, 'error');
   };
 
   const formatDate = (date) => {
     return date.toLocaleDateString('en-US', {
-      weekday: 'long',
-      year: 'numeric',
-      month: 'long',
+      weekday: 'short',
+      month: 'short',
       day: 'numeric'
     });
   };
@@ -224,6 +248,20 @@ function NutritionalCalculatorContent() {
     setSignedIn(nextSignedIn);
   };
 
+  const persistThemeIfSignedIn = (nextTheme) => {
+    if (!signedIn) return;
+    void syncPreferencesToAccount(nextTheme).catch((err) => {
+      showToast('Theme was saved on this device, but syncing to your account failed.', 'error');
+      console.error('Error syncing theme preference:', err);
+    });
+  };
+
+  const handleToggleTheme = () => {
+    const nextTheme = theme === 'dark' ? 'light' : 'dark';
+    toggleTheme();
+    persistThemeIfSignedIn(nextTheme);
+  };
+
   const handleNutritionGoalsSave = (goals) => {
     try {
       NutritionGoalsService.saveGoals(goals);
@@ -235,11 +273,13 @@ function NutritionalCalculatorContent() {
           body: JSON.stringify({ ...goals, updatedAt: new Date().toISOString() }),
         }).catch((err) => {
           setError('Goals were saved on this device, but syncing to your account failed.');
+          showToast('Goals were saved on this device, but syncing to your account failed.', 'error');
           console.error('Error syncing nutrition goals:', err);
         });
       }
     } catch (err) {
       setError('Failed to save nutrition goals');
+      showToast('Failed to save nutrition goals', 'error');
       console.error('Error saving nutrition goals:', err);
     }
   };
@@ -247,54 +287,58 @@ function NutritionalCalculatorContent() {
   const handleUnitPreferencesSave = () => {
     setUnitPreferencesVersion((version) => version + 1);
     if (signedIn) {
-      void fetch('/api/preferences', {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          units: getUserPreferredUnits(),
-          updatedAt: new Date().toISOString(),
-        }),
-      }).catch((err) => {
+      void syncPreferencesToAccount(theme).catch((err) => {
         setError('Unit preferences were saved on this device, but syncing to your account failed.');
+        showToast('Unit preferences were saved on this device, but syncing to your account failed.', 'error');
         console.error('Error syncing unit preferences:', err);
       });
     }
   };
 
+  const openCustomFoodModal = (food = null) => {
+    setEditingCustomFood(food);
+    setCustomFoodModalTab('custom');
+    setIsAddFoodModalOpen(true);
+  };
+
+  const handleDeleteCustomFood = async (foodId) => {
+    try {
+      await storageService.deleteCustomFood(foodId);
+      await refreshCustomFoods();
+      showToast('Custom food deleted', 'success');
+    } catch (err) {
+      const message = err instanceof Error ? err.message : 'Failed to delete custom food';
+      setError(message);
+      showToast(message, 'error');
+    }
+  };
+
   if (loading) {
     return (
-      <div className="min-h-screen bg-gray-50 dark:bg-gray-900 flex items-center justify-center">
+      <div className="flex min-h-screen items-center justify-center bg-[var(--bg)]">
         <div className="text-center">
-          <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-blue-500 mx-auto"></div>
-          <p className="mt-4 text-gray-600 dark:text-gray-400">Loading nutritional calculator...</p>
+          <div className="mx-auto h-10 w-10 animate-spin rounded-full border-2 border-[var(--border)] border-t-[var(--accent)]"></div>
+          <p className="mt-4 text-sm text-[var(--muted)]">Loading Nourish...</p>
         </div>
       </div>
     );
   }
 
   return (
-    <div className="min-h-screen transition-colors">
-      {/* Header */}
-      <header className="sticky top-0 z-40 border-b border-black/5 bg-stone-50/80 backdrop-blur-xl dark:border-white/10 dark:bg-slate-950/80">
-        <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
-          <div className="flex min-h-20 flex-wrap items-center justify-between gap-4 py-3">
-            <div className="flex items-center gap-3">
-              <div className="flex size-11 items-center justify-center rounded-2xl bg-emerald-500 text-white shadow-lg shadow-emerald-500/20">
-                <Flame className="size-5" aria-hidden="true" />
-              </div>
-              <div>
-                <h1 className="text-xl font-bold tracking-tight text-slate-950 dark:text-white">Nourish</h1>
-                <p className="text-xs font-medium text-slate-500 dark:text-slate-400">Nutrition, made clear.</p>
-              </div>
+    <div className="min-h-screen bg-[var(--bg)] text-[var(--text)]">
+      <header className="sticky top-0 z-40 border-b border-[var(--border)] bg-[var(--surface)]">
+        <div className="mx-auto max-w-6xl px-4">
+          <div className="flex flex-col gap-3 py-3 sm:flex-row sm:items-center sm:justify-between">
+            <div>
+              <h1 className="text-lg font-semibold tracking-tight">Nourish</h1>
+              <p className="text-xs text-[var(--muted)]">Daily nutrition log</p>
             </div>
             
-            {/* Header Controls */}
-            <div className="flex items-center gap-2">
+            <div className="flex min-w-0 flex-wrap items-center gap-2">
               <AccountControls onAuthChange={handleAuthChange} />
 
-              {/* Theme Toggle */}
               <button
-                onClick={toggleTheme}
+                onClick={handleToggleTheme}
                 className="icon-button"
                 title={`Switch to ${theme === 'dark' ? 'light' : 'dark'} mode`}
                 aria-label={`Switch to ${theme === 'dark' ? 'light' : 'dark'} mode`}
@@ -302,7 +346,6 @@ function NutritionalCalculatorContent() {
                 {theme === 'dark' ? <Sun className="size-4" /> : <Moon className="size-4" />}
               </button>
 
-              {/* Unit Preferences */}
               <button
                 onClick={() => setIsUnitPreferencesOpen(true)}
                 className="icon-button"
@@ -312,7 +355,6 @@ function NutritionalCalculatorContent() {
                 <Settings2 className="size-4" />
               </button>
 
-              {/* Nutrition Goals */}
               <button
                 onClick={() => setIsNutritionGoalsOpen(true)}
                 className="icon-button"
@@ -322,25 +364,24 @@ function NutritionalCalculatorContent() {
                 <Target className="size-4" />
               </button>
 
-              {/* Date Navigation */}
-              <div className="ml-1 flex items-center gap-1 rounded-2xl border border-slate-200/80 bg-white/70 p-1 dark:border-slate-700 dark:bg-slate-900/70">
+              <div className="flex min-w-0 flex-1 items-center gap-1 rounded-[8px] border border-[var(--border)] bg-[var(--surface-2)] p-1 sm:flex-none">
                 <button
                   onClick={goToPreviousDay}
-                  className="rounded-xl p-2 text-slate-500 transition hover:bg-slate-100 hover:text-slate-950 dark:hover:bg-slate-800 dark:hover:text-white"
+                  className="icon-button size-9 border-0 bg-transparent"
                   title="Previous day"
                   aria-label="Previous day"
                 >
                   <ChevronLeft className="size-4" />
                 </button>
                 
-                <div className="min-w-36 text-center sm:min-w-48">
-                  <div className="text-sm font-semibold text-slate-800 dark:text-slate-100">
+                <div className="min-w-0 flex-1 text-center sm:min-w-36">
+                  <div className="truncate text-sm font-semibold">
                     {formatDate(currentDate)}
                   </div>
                   {currentDate.toDateString() !== new Date().toDateString() && (
                     <button
                       onClick={goToToday}
-                      className="text-xs font-semibold text-emerald-600 hover:text-emerald-700 dark:text-emerald-400"
+                      className="text-xs font-semibold text-[var(--accent)]"
                     >
                       Go to today
                     </button>
@@ -349,7 +390,7 @@ function NutritionalCalculatorContent() {
                 
                 <button
                   onClick={goToNextDay}
-                  className="rounded-xl p-2 text-slate-500 transition hover:bg-slate-100 hover:text-slate-950 dark:hover:bg-slate-800 dark:hover:text-white"
+                  className="icon-button size-9 border-0 bg-transparent"
                   title="Next day"
                   aria-label="Next day"
                 >
@@ -361,43 +402,30 @@ function NutritionalCalculatorContent() {
         </div>
       </header>
 
-      {/* Error Banner */}
       {error && (
-        <div className="bg-red-50 dark:bg-red-900/20 border-l-4 border-red-400 p-4">
-          <div className="flex">
-            <div className="shrink-0">
-              <svg className="h-5 w-5 text-red-400" viewBox="0 0 20 20" fill="currentColor">
-                <path fillRule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zM8.707 7.293a1 1 0 00-1.414 1.414L8.586 10l-1.293 1.293a1 1 0 101.414 1.414L10 11.414l1.293 1.293a1 1 0 001.414-1.414L11.414 10l1.293-1.293a1 1 0 00-1.414-1.414L10 8.586 8.707 7.293z" clipRule="evenodd" />
-              </svg>
-            </div>
-            <div className="ml-3">
-              <p className="text-sm text-red-700 dark:text-red-300">{error}</p>
-            </div>
-            <div className="ml-auto pl-3">
-              <button
-                onClick={() => setError(null)}
-                className="text-red-400 hover:text-red-600 dark:hover:text-red-300"
-              >
-                <svg className="h-5 w-5" viewBox="0 0 20 20" fill="currentColor">
-                  <path fillRule="evenodd" d="M4.293 4.293a1 1 0 011.414 0L10 8.586l4.293-4.293a1 1 0 111.414 1.414L11.414 10l4.293 4.293a1 1 0 01-1.414 1.414L10 11.414l-4.293 4.293a1 1 0 01-1.414-1.414L8.586 10 4.293 5.707a1 1 0 010-1.414z" clipRule="evenodd" />
-                </svg>
-              </button>
-            </div>
+        <div className="border-b border-[var(--danger)] bg-[var(--danger-soft)] px-4 py-3">
+          <div className="mx-auto flex max-w-6xl items-start gap-3">
+            <p className="flex-1 text-sm text-[var(--danger)]">{error}</p>
+            <button
+              onClick={() => setError(null)}
+              className="text-sm font-semibold text-[var(--danger)]"
+              aria-label="Dismiss error"
+            >
+              Dismiss
+            </button>
           </div>
         </div>
       )}
 
-      <main className="mx-auto max-w-7xl px-4 py-6 sm:px-6 sm:py-10 lg:px-8">
-        <div className="mb-7">
-          <p className="mb-1 text-sm font-semibold text-emerald-600 dark:text-emerald-400">Your daily dashboard</p>
-          <h2 className="text-2xl font-bold tracking-tight text-slate-950 dark:text-white sm:text-3xl">Make today count.</h2>
-          <p className="mt-2 max-w-2xl text-sm text-slate-500 dark:text-slate-400">Log a meal, check your balance, and keep moving toward your goals.</p>
+      <main className="mx-auto max-w-6xl px-4 py-6">
+        <div className="mb-6">
+          <h2 className="text-2xl font-semibold tracking-tight">Today</h2>
+          <p className="mt-1 text-sm text-[var(--muted)]">Log meals, review macros, and stay aligned with your goals.</p>
         </div>
-        <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-[minmax(280px,0.85fr)_minmax(0,2fr)] lg:gap-8">
-          {/* Left Column - Daily Summary */}
-          <aside className="lg:sticky lg:top-28">
-            <div className="surface p-5 sm:p-6">
-              <h2 className="mb-5 text-xs font-bold uppercase tracking-[0.16em] text-slate-400 dark:text-slate-500">Daily overview</h2>
+        <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-[minmax(260px,0.85fr)_minmax(0,2fr)] lg:gap-6">
+          <aside className="lg:sticky lg:top-24">
+            <div className="surface p-4 sm:p-5">
+              <h2 className="mb-4 text-xs font-semibold uppercase tracking-[0.12em] text-[var(--muted)]">Daily overview</h2>
               <DailySummary
                 date={currentDate}
                 totalNutrition={dailyNutrition}
@@ -406,37 +434,37 @@ function NutritionalCalculatorContent() {
             </div>
           </aside>
 
-          {/* Right Column - Main Content */}
-          <div className="min-w-0 space-y-6">
-            {/* Add Food Section */}
+          <div className="min-w-0 space-y-4">
             <section className="surface overflow-visible">
-              <div className="p-5 sm:p-6">
-                <div className="mb-6 flex items-center justify-between gap-4">
-                  <div>
-                    <h2 className="text-xl font-bold tracking-tight text-slate-950 dark:text-white">Add food</h2>
-                    <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">Search the database or scan a package.</p>
+              <div className="p-4 sm:p-5">
+                <div className="mb-4 flex items-start justify-between gap-3">
+                  <div className="min-w-0">
+                    <h2 className="text-lg font-semibold tracking-tight">Add food</h2>
+                    <p className="mt-1 text-sm text-[var(--muted)]">Search the database or scan a package.</p>
                   </div>
                   <button
-                    onClick={() => setIsAddFoodModalOpen(true)}
-                    className="inline-flex shrink-0 items-center gap-2 rounded-xl bg-emerald-500 px-4 py-2.5 text-sm font-bold text-white shadow-lg shadow-emerald-500/20 transition hover:-translate-y-0.5 hover:bg-emerald-600 hover:shadow-xl"
+                    onClick={() => openCustomFoodModal(null)}
+                    className="btn-primary shrink-0"
+                    aria-label="Custom food"
                   >
                     <Plus className="size-4" />
                     <span className="hidden sm:inline">Custom food</span>
+                    <span className="sm:hidden">Custom</span>
                   </button>
                 </div>
 
-                {/* Tab Navigation */}
-                <div className="mb-6 rounded-2xl bg-slate-100 p-1 dark:bg-slate-800/80">
+                <div className="mb-4 rounded-[8px] border border-[var(--border)] bg-[var(--surface-2)] p-1">
                   <nav className="grid grid-cols-2 gap-1" aria-label="Food input method">
                     <button
                       onClick={() => {
                         setActiveTab('search');
                         setIsScannerActive(false);
+                        setError(null);
                       }}
-                      className={`flex items-center justify-center gap-2 rounded-xl px-3 py-2.5 text-sm font-semibold transition-all ${
+                      className={`flex items-center justify-center gap-2 rounded-[6px] px-3 py-2 text-sm font-semibold ${
                         activeTab === 'search'
-                          ? 'bg-white text-slate-950 shadow-sm dark:bg-slate-700 dark:text-white'
-                          : 'text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white'
+                          ? 'bg-[var(--surface)] text-[var(--text)]'
+                          : 'text-[var(--muted)]'
                       }`}
                     >
                       <Search className="size-4" />
@@ -446,11 +474,12 @@ function NutritionalCalculatorContent() {
                       onClick={() => {
                         setActiveTab('scanner');
                         setIsScannerActive(true);
+                        setError(null);
                       }}
-                      className={`flex items-center justify-center gap-2 rounded-xl px-3 py-2.5 text-sm font-semibold transition-all ${
+                      className={`flex items-center justify-center gap-2 rounded-[6px] px-3 py-2 text-sm font-semibold ${
                         activeTab === 'scanner'
-                          ? 'bg-white text-slate-950 shadow-sm dark:bg-slate-700 dark:text-white'
-                          : 'text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white'
+                          ? 'bg-[var(--surface)] text-[var(--text)]'
+                          : 'text-[var(--muted)]'
                       }`}
                     >
                       <ScanLine className="size-4" />
@@ -459,12 +488,12 @@ function NutritionalCalculatorContent() {
                   </nav>
                 </div>
 
-                {/* Tab Content */}
-                <div className="min-h-60">
+                <div className="min-h-48">
                   {activeTab === 'search' && (
                     <FoodSearch
                       onFoodSelect={handleFoodSelect}
                       placeholder="Search for food items..."
+                      clearOnSelect
                     />
                   )}
                   
@@ -479,18 +508,41 @@ function NutritionalCalculatorContent() {
               </div>
             </section>
 
-            {/* Food Log Section */}
             <section className="surface">
-              <div className="p-5 sm:p-6">
-                <div className="mb-6 flex items-end justify-between gap-4 border-b border-slate-100 pb-5 dark:border-slate-800">
+              <div className="p-4 sm:p-5">
+                <div className="mb-4 flex items-end justify-between gap-3">
                   <div>
-                    <p className="text-xs font-bold uppercase tracking-[0.16em] text-slate-400 dark:text-slate-500">Today&apos;s meals</p>
-                    <h2 className="mt-1 text-xl font-bold tracking-tight text-slate-950 dark:text-white">
-                      Food log <span className="text-slate-400">· {foodLogEntries.length}</span>
-                  </h2>
+                    <p className="text-xs font-semibold uppercase tracking-[0.12em] text-[var(--muted)]">Saved foods</p>
+                    <h2 className="mt-1 text-lg font-semibold tracking-tight">Custom foods</h2>
+                  </div>
+                  <button
+                    type="button"
+                    className="btn-secondary"
+                    onClick={() => openCustomFoodModal(null)}
+                  >
+                    Add
+                  </button>
+                </div>
+                <CustomFoodList
+                  foods={customFoods}
+                  onEdit={(food) => openCustomFoodModal(food)}
+                  onDelete={(foodId) => void handleDeleteCustomFood(foodId)}
+                  onSelect={handleFoodSelect}
+                />
+              </div>
+            </section>
+
+            <section className="surface">
+              <div className="p-4 sm:p-5">
+                <div className="mb-4 flex items-end justify-between gap-3 border-b border-[var(--border)] pb-4">
+                  <div>
+                    <p className="text-xs font-semibold uppercase tracking-[0.12em] text-[var(--muted)]">Today&apos;s meals</p>
+                    <h2 className="mt-1 text-lg font-semibold tracking-tight">
+                      Food log <span className="text-[var(--muted)]">· {foodLogEntries.length}</span>
+                    </h2>
                   </div>
                   {foodLogEntries.length > 0 && (
-                    <span className="rounded-full bg-emerald-50 px-3 py-1.5 text-xs font-bold text-emerald-700 dark:bg-emerald-500/10 dark:text-emerald-300">
+                    <span className="rounded-[8px] border border-[var(--border)] px-2 py-1 text-xs font-semibold text-[var(--text)]">
                       {Math.round(dailyNutrition.calories)} kcal
                     </span>
                   )}
@@ -509,24 +561,26 @@ function NutritionalCalculatorContent() {
         </div>
       </main>
 
-      {/* Add Food Modal */}
       {isAddFoodModalOpen && (
         <AddFoodModal
           isOpen={isAddFoodModalOpen}
-          onClose={() => setIsAddFoodModalOpen(false)}
+          onClose={() => {
+            setIsAddFoodModalOpen(false);
+            setEditingCustomFood(null);
+          }}
           onFoodSelect={handleFoodSelect}
-          initialTab="custom"
+          initialTab={customFoodModalTab}
+          editingFood={editingCustomFood}
+          onCustomFoodsChange={() => void refreshCustomFoods()}
         />
       )}
 
-      {/* Unit Preferences Modal */}
       <UnitPreferencesModal
         isOpen={isUnitPreferencesOpen}
         onClose={() => setIsUnitPreferencesOpen(false)}
         onSave={handleUnitPreferencesSave}
       />
 
-      {/* Nutrition Goals Modal */}
       {isNutritionGoalsOpen && (
         <NutritionGoalsModal
           isOpen={isNutritionGoalsOpen}
@@ -543,7 +597,9 @@ export default function Home() {
   return (
     <ErrorBoundary>
       <ThemeProvider>
-        <NutritionalCalculatorContent />
+        <ToastProvider>
+          <NutritionalCalculatorContent />
+        </ToastProvider>
       </ThemeProvider>
     </ErrorBoundary>
   );

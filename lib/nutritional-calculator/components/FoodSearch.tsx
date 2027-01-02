@@ -9,7 +9,11 @@ import { FoodSearchProps, FoodItem, SearchResult } from '../types';
 import { FoodDatabaseServiceImpl } from '../services/food-database.service';
 import { Search } from 'lucide-react';
 
-export function FoodSearch({ onFoodSelect, placeholder = "Search for food..." }: FoodSearchProps) {
+export function FoodSearch({
+  onFoodSelect,
+  placeholder = "Search for food...",
+  clearOnSelect = false,
+}: FoodSearchProps) {
   const [query, setQuery] = useState('');
   const [searchResults, setSearchResults] = useState<SearchResult>({ items: [], totalCount: 0, hasMore: false });
   const [isLoading, setIsLoading] = useState(false);
@@ -21,15 +25,12 @@ export function FoodSearch({ onFoodSelect, placeholder = "Search for food..." }:
   const inputRef = useRef<HTMLInputElement>(null);
   const dropdownRef = useRef<HTMLDivElement>(null);
 
-  // Initialize service on client side only
   useEffect(() => {
     if (typeof window !== 'undefined') {
-      // Use real FoodDatabaseService for production
       foodDatabaseService.current = new FoodDatabaseServiceImpl();
     }
   }, []);
 
-  // Debounced search function
   const debouncedSearch = useCallback(async (searchQuery: string) => {
     if (searchQuery.trim().length < 2 || !foodDatabaseService.current) {
       setSearchResults({ items: [], totalCount: 0, hasMore: false });
@@ -54,38 +55,37 @@ export function FoodSearch({ onFoodSelect, placeholder = "Search for food..." }:
     }
   }, []);
 
-  // Handle input changes with debouncing
   const handleInputChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const newQuery = e.target.value;
     setQuery(newQuery);
 
-    // Clear existing timeout
     if (searchTimeoutRef.current) {
       clearTimeout(searchTimeoutRef.current);
     }
 
-    // The public food database limits search traffic, so wait until the user
-    // pauses rather than issuing a request for every couple of keystrokes.
     searchTimeoutRef.current = setTimeout(() => {
       debouncedSearch(newQuery);
     }, 300);
   };
 
-  // Handle food item selection
   const handleFoodSelect = (food: FoodItem) => {
-    setQuery(food.name);
+    if (clearOnSelect) {
+      setQuery('');
+      setSearchResults({ items: [], totalCount: 0, hasMore: false });
+      setError(null);
+    } else {
+      setQuery(food.name);
+    }
     setIsDropdownOpen(false);
     onFoodSelect(food);
   };
 
-  // Handle input focus
   const handleInputFocus = () => {
     if (searchResults.items.length > 0 || error) {
       setIsDropdownOpen(true);
     }
   };
 
-  // Handle click outside to close dropdown
   useEffect(() => {
     const handleClickOutside = (event: MouseEvent) => {
       if (
@@ -104,7 +104,6 @@ export function FoodSearch({ onFoodSelect, placeholder = "Search for food..." }:
     };
   }, []);
 
-  // Cleanup timeout on unmount
   useEffect(() => {
     return () => {
       if (searchTimeoutRef.current) {
@@ -113,7 +112,6 @@ export function FoodSearch({ onFoodSelect, placeholder = "Search for food..." }:
     };
   }, []);
 
-  // Handle keyboard navigation
   const handleKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
     if (e.key === 'Escape') {
       setIsDropdownOpen(false);
@@ -122,10 +120,9 @@ export function FoodSearch({ onFoodSelect, placeholder = "Search for food..." }:
   };
 
   return (
-    <div className="relative w-full">
-      {/* Search Input */}
+    <div className="relative w-full min-w-0">
       <div className="relative">
-        <Search className="pointer-events-none absolute left-4 top-1/2 size-5 -translate-y-1/2 text-slate-400" aria-hidden="true" />
+        <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-[var(--muted)]" aria-hidden="true" />
         <input
           ref={inputRef}
           type="text"
@@ -134,7 +131,7 @@ export function FoodSearch({ onFoodSelect, placeholder = "Search for food..." }:
           onFocus={handleInputFocus}
           onKeyDown={handleKeyDown}
           placeholder={placeholder}
-          className="w-full rounded-2xl border border-slate-200 bg-slate-50/80 py-4 pl-12 pr-12 text-base text-slate-950 shadow-inner shadow-slate-900/[0.02] outline-none transition placeholder:text-slate-400 focus:border-emerald-400 focus:bg-white focus:ring-4 focus:ring-emerald-500/10 dark:border-slate-700 dark:bg-slate-950/50 dark:text-white dark:focus:border-emerald-500 dark:focus:bg-slate-900"
+          className="field-search"
           aria-label="Search for food items"
           aria-expanded={isDropdownOpen}
           aria-haspopup="listbox"
@@ -142,52 +139,47 @@ export function FoodSearch({ onFoodSelect, placeholder = "Search for food..." }:
           role="combobox"
         />
         
-        {/* Loading indicator */}
         {isLoading && (
-          <div className="absolute right-3 top-1/2 transform -translate-y-1/2">
-            <div className="animate-spin rounded-full h-4 w-4 border-b-2 border-blue-500" data-testid="loading-spinner"></div>
+          <div className="absolute right-3 top-1/2 -translate-y-1/2">
+            <div className="h-4 w-4 animate-spin rounded-full border-2 border-[var(--border)] border-t-[var(--accent)]" data-testid="loading-spinner"></div>
           </div>
         )}
       </div>
 
-      {/* Search Results Dropdown */}
       {isDropdownOpen && (
         <div
           ref={dropdownRef}
           id="food-search-results"
-          className="absolute z-50 mt-2 max-h-96 w-full overflow-y-auto rounded-2xl border border-slate-200 bg-white p-1.5 shadow-2xl shadow-slate-950/15 dark:border-slate-700 dark:bg-slate-900"
+          className="absolute z-50 mt-2 max-h-96 w-full overflow-y-auto rounded-[8px] border border-[var(--border)] bg-[var(--surface)] p-1"
           role="listbox"
           aria-label="Search results"
         >
-          {/* Error State */}
           {error && (
-            <div className="p-4 text-red-600 dark:text-red-400 text-sm">
-              <div className="font-medium">Search Error</div>
+            <div className="p-4 text-sm text-[var(--danger)]">
+              <div className="font-semibold">Search Error</div>
               <div className="mt-1">{error}</div>
-              <div className="mt-2 text-gray-600 dark:text-gray-400">
+              <div className="mt-2 text-[var(--muted)]">
                 You can try searching with different terms or manually create a custom food entry.
               </div>
             </div>
           )}
 
-          {/* No Results State */}
           {!error && !isLoading && searchResults.items.length === 0 && query.trim() && (
-            <div className="p-4 text-gray-600 dark:text-gray-400 text-sm">
-              <div className="font-medium">No results found</div>
+            <div className="p-4 text-sm text-[var(--muted)]">
+              <div className="font-semibold text-[var(--text)]">No results found</div>
               <div className="mt-1">
                 No food items found for &quot;{query}&quot;. You can manually create a custom food entry.
               </div>
             </div>
           )}
 
-          {/* Search Results */}
           {!error && searchResults.items.length > 0 && (
             <>
-              {searchResults.items.map((food, index) => (
+              {searchResults.items.map((food) => (
                 <div
                   key={food.id}
                   onClick={() => handleFoodSelect(food)}
-                  className="cursor-pointer rounded-xl p-3 transition-colors hover:bg-emerald-50 focus:bg-emerald-50 dark:hover:bg-emerald-500/10 dark:focus:bg-emerald-500/10"
+                  className="cursor-pointer rounded-[6px] p-3 hover:bg-[var(--surface-2)]"
                   role="option"
                   aria-selected="false"
                   tabIndex={0}
@@ -198,63 +190,56 @@ export function FoodSearch({ onFoodSelect, placeholder = "Search for food..." }:
                     }
                   }}
                 >
-                  <div className="flex justify-between items-start">
-                    <div className="flex-1 min-w-0">
-                      {/* Food Name */}
-                      <div className="font-medium text-gray-900 dark:text-gray-100 truncate">
+                  <div className="flex items-start justify-between gap-3">
+                    <div className="min-w-0 flex-1">
+                      <div className="truncate font-semibold text-[var(--text)]">
                         {food.name}
                       </div>
                       
-                      {/* Brand */}
                       {food.brand && (
-                        <div className="text-sm text-gray-600 dark:text-gray-300 truncate mt-1">
+                        <div className="mt-1 truncate text-sm text-[var(--muted)]">
                           {food.brand}
                         </div>
                       )}
                       
-                      {/* Serving Size */}
-                      <div className="text-sm text-gray-500 dark:text-gray-400 mt-1">
+                      <div className="mt-1 text-sm text-[var(--muted)]">
                         Serving: {food.servingSize} {food.servingUnit}
                       </div>
                       
-                      {/* Categories (if available) */}
                       {food.categories && food.categories.length > 0 && (
-                        <div className="text-xs text-gray-400 dark:text-gray-500 mt-1 truncate">
+                        <div className="mt-1 truncate text-xs text-[var(--muted)]">
                           {food.categories.slice(0, 2).join(', ')}
                           {food.categories.length > 2 && '...'}
                         </div>
                       )}
                     </div>
                     
-                    {/* Nutritional Preview */}
-                    <div className="ml-3 text-right text-sm text-gray-600 dark:text-gray-300 shrink-0">
-                      <div>{food.nutritionalInfo.calories} cal</div>
-                      <div className="text-xs text-gray-500 dark:text-gray-400 mt-1">
+                    <div className="shrink-0 text-right text-sm text-[var(--muted)]">
+                      <div className="font-semibold text-[var(--text)]">{food.nutritionalInfo.calories} cal</div>
+                      <div className="mt-1 text-xs">
                         P: {food.nutritionalInfo.protein}g
                       </div>
-                      <div className="text-xs text-gray-500 dark:text-gray-400">
+                      <div className="text-xs">
                         C: {food.nutritionalInfo.carbohydrates}g
                       </div>
-                      <div className="text-xs text-gray-500 dark:text-gray-400">
+                      <div className="text-xs">
                         F: {food.nutritionalInfo.fat}g
                       </div>
                     </div>
                   </div>
                   
-                  {/* Multiple Variants Indicator */}
                   {searchResults.items.filter(item => 
                     item.name.toLowerCase().includes(food.name.toLowerCase().split(' ')[0])
                   ).length > 1 && (
-                    <div className="text-xs text-blue-600 dark:text-blue-400 mt-2">
+                    <div className="mt-2 text-xs text-[var(--accent)]">
                       Multiple variants available
                     </div>
                   )}
                 </div>
               ))}
               
-              {/* More Results Indicator */}
               {searchResults.hasMore && (
-                <div className="p-3 text-center text-sm text-gray-500 dark:text-gray-400 bg-gray-50 dark:bg-gray-700 transition-colors">
+                <div className="border-t border-[var(--border)] p-3 text-center text-sm text-[var(--muted)]">
                   Showing {searchResults.items.length} of {searchResults.totalCount} results
                 </div>
               )}
