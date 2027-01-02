@@ -19,7 +19,8 @@ import {
   ServingUnit, 
   convertUnits, 
   getCompatibleUnits,
-  formatUnit 
+  formatUnit,
+  toServingUnit
 } from '../utils/units';
 
 // Initialize nutrition calculator service
@@ -69,7 +70,7 @@ export function FoodLog({ entries, onEntryUpdate, onEntryDelete }: FoodLogProps)
   const startEditingServing = (entry: LogEntry) => {
     setEditingEntry(entry.id);
     setEditingServingSize(entry.servingSize);
-    setEditingServingUnit(entry.servingUnit);
+    setEditingServingUnit(toServingUnit(entry.servingUnit));
   };
 
   // Handle serving size edit save
@@ -90,7 +91,7 @@ export function FoodLog({ entries, onEntryUpdate, onEntryDelete }: FoodLogProps)
       adjustedServingSize = editingServingSize;
     } else {
       // Convert serving size to original unit
-      adjustedServingSize = convertUnits(editingServingSize, editingServingUnit, entry.servingUnit);
+      adjustedServingSize = convertUnits(editingServingSize, editingServingUnit, toServingUnit(entry.servingUnit));
     }
 
     // Calculate new nutritional values based on new serving size
@@ -137,7 +138,7 @@ export function FoodLog({ entries, onEntryUpdate, onEntryDelete }: FoodLogProps)
         convertedSize = editingServingSize * currentEntry.foodItem.servingSize;
         // If the target unit is different from the original, convert it
         if (newUnit !== currentEntry.servingUnit) {
-          convertedSize = convertUnits(convertedSize, currentEntry.servingUnit, newUnit);
+          convertedSize = convertUnits(convertedSize, toServingUnit(currentEntry.servingUnit), newUnit);
         }
       } else {
         // Regular unit conversion
@@ -254,7 +255,7 @@ export function FoodLog({ entries, onEntryUpdate, onEntryDelete }: FoodLogProps)
         <div className="mb-3">
           {!isEditing ? (
             <span className="text-sm font-medium text-gray-700 dark:text-gray-300">
-              Serving: {entry.servingSize} {formatUnit(entry.servingSize, entry.servingUnit)}
+              Serving: {entry.servingSize} {formatUnit(entry.servingSize, toServingUnit(entry.servingUnit))}
             </span>
           ) : (
             <div className="flex items-center gap-2 flex-wrap">
@@ -270,7 +271,7 @@ export function FoodLog({ entries, onEntryUpdate, onEntryDelete }: FoodLogProps)
               <UnitSelector
                 currentUnit={editingServingUnit}
                 onUnitChange={handleEditingUnitChange}
-                compatibleUnits={getCompatibleUnits(entry.servingUnit)}
+                compatibleUnits={getCompatibleUnits(toServingUnit(entry.servingUnit))}
                 className="text-sm"
               />
             </div>

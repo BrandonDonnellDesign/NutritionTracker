@@ -158,13 +158,13 @@ export interface OpenFoodFactsResponse {
     brands?: string;
     code: string;
     nutriments: {
-      'energy-kcal_100g'?: number;
-      'proteins_100g'?: number;
-      'carbohydrates_100g'?: number;
-      'fat_100g'?: number;
-      'fiber_100g'?: number;
-      'sugars_100g'?: number;
-      'sodium_100g'?: number;
+      'energy-kcal_100g'?: number | string | null;
+      'proteins_100g'?: number | string | null;
+      'carbohydrates_100g'?: number | string | null;
+      'fat_100g'?: number | string | null;
+      'fiber_100g'?: number | string | null;
+      'sugars_100g'?: number | string | null;
+      'sodium_100g'?: number | string | null;
     };
     ingredients_text?: string;
     allergens?: string;

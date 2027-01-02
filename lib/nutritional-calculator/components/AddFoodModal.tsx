@@ -26,7 +26,8 @@ import {
   ServingUnit, 
   convertUnits, 
   getCompatibleUnits,
-  formatUnit 
+  formatUnit,
+  toServingUnit
 } from '../utils/units';
 
 interface AddFoodModalProps {
@@ -46,7 +47,7 @@ export function AddFoodModal({ isOpen, onClose, onFoodSelect }: AddFoodModalProp
   const handleFoodSelect = (food: FoodItem) => {
     setSelectedFood(food);
     setServingSize(food.servingSize);
-    setServingUnit(food.servingUnit);
+    setServingUnit(toServingUnit(food.servingUnit));
   };
 
   // Handle barcode scan success
@@ -78,7 +79,7 @@ export function AddFoodModal({ isOpen, onClose, onFoodSelect }: AddFoodModalProp
         adjustedServingSize = servingSize;
       } else {
         // Convert serving size to original unit
-        adjustedServingSize = convertUnits(servingSize, servingUnit, selectedFood.servingUnit);
+        adjustedServingSize = convertUnits(servingSize, servingUnit, toServingUnit(selectedFood.servingUnit));
       }
 
       // Create updated food item with new serving size
@@ -108,7 +109,7 @@ export function AddFoodModal({ isOpen, onClose, onFoodSelect }: AddFoodModalProp
         convertedSize = servingSize * selectedFood.servingSize;
         // If the target unit is different from the original, convert it
         if (newUnit !== selectedFood.servingUnit) {
-          convertedSize = convertUnits(convertedSize, selectedFood.servingUnit, newUnit);
+          convertedSize = convertUnits(convertedSize, toServingUnit(selectedFood.servingUnit), newUnit);
         }
       } else {
         // Regular unit conversion
@@ -145,7 +146,7 @@ export function AddFoodModal({ isOpen, onClose, onFoodSelect }: AddFoodModalProp
       adjustedServingSize = servingSize;
     } else {
       // Convert current serving size back to original unit for calculation
-      adjustedServingSize = convertUnits(servingSize, servingUnit, selectedFood.servingUnit);
+      adjustedServingSize = convertUnits(servingSize, servingUnit, toServingUnit(selectedFood.servingUnit));
     }
     
     const ratio = adjustedServingSize / selectedFood.servingSize;
@@ -251,12 +252,12 @@ export function AddFoodModal({ isOpen, onClose, onFoodSelect }: AddFoodModalProp
                       <UnitSelector
                         currentUnit={servingUnit}
                         onUnitChange={handleUnitChange}
-                        compatibleUnits={getCompatibleUnits(selectedFood.servingUnit)}
+                        compatibleUnits={getCompatibleUnits(toServingUnit(selectedFood.servingUnit))}
                         className="w-32"
                       />
                     </div>
                     <p className="text-xs text-gray-500 dark:text-gray-400">
-                      Original: {selectedFood.servingSize} {formatUnit(selectedFood.servingSize, selectedFood.servingUnit)}
+                      Original: {selectedFood.servingSize} {formatUnit(selectedFood.servingSize, toServingUnit(selectedFood.servingUnit))}
                     </p>
                   </div>
                 </div>

@@ -155,7 +155,9 @@ export class FoodDatabaseServiceImpl implements FoodDatabaseService {
       // Clean up old cache entries (simple cleanup)
       if (this.searchCache.size > 100) {
         const oldestKey = this.searchCache.keys().next().value;
-        this.searchCache.delete(oldestKey);
+        if (oldestKey) {
+          this.searchCache.delete(oldestKey);
+        }
       }
 
       return result;

@@ -180,8 +180,8 @@ export class StorageServiceImpl implements StorageService {
       // If primary storage fails, try fallback
       if (!this.useIndexedDB) {
         try {
-          const dailyLog = await this.loadFromIndexedDB(FOOD_LOG_STORE, dateKey);
-          return dailyLog ? dailyLog.entries.map(entry => ({
+          const dailyLog = await this.loadFromIndexedDB(FOOD_LOG_STORE, dateKey) as DailyFoodLog | null;
+          return dailyLog ? dailyLog.entries.map((entry: LogEntry) => ({
             ...entry,
             timestamp: new Date(entry.timestamp)
           })) : [];
