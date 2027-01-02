@@ -9,7 +9,8 @@ import {
   DailySummary,
   AddFoodModal,
   UnitPreferencesModal,
-  NutritionGoalsModal
+  NutritionGoalsModal,
+  ErrorBoundary
 } from '../lib/nutritional-calculator/components';
 import { 
   NutritionCalculatorServiceImpl,
@@ -33,6 +34,7 @@ function NutritionalCalculatorContent() {
   const [isScannerActive, setIsScannerActive] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
+  const [unitPreferencesVersion, setUnitPreferencesVersion] = useState(0);
 
   // Services
   const [nutritionService] = useState(() => new NutritionCalculatorServiceImpl());
@@ -66,29 +68,37 @@ function NutritionalCalculatorContent() {
     return nutritionService.aggregateDailyNutrition(foodLogEntries);
   }, [foodLogEntries, nutritionService]);
 
-  const saveFoodLog = async (entries) => {
+  const persistFoodLog = async (nextEntries, previousEntries) => {
+    setFoodLogEntries(nextEntries);
     try {
-      await storageService.saveFoodLog(currentDate, entries);
+      await storageService.saveFoodLog(currentDate, nextEntries);
     } catch (err) {
-      setError('Failed to save food log');
+      setFoodLogEntries(previousEntries);
+      setError('Failed to save food log. Your last change was not stored.');
       console.error('Error saving food log:', err);
     }
   };
 
   const handleFoodSelect = (food) => {
-    // Create a new log entry
+    // Scale nutrition to the chosen serving so logged values match the preview.
+    const nutritionalValues = nutritionService.calculateNutritionForServing(
+      food.nutritionalInfo,
+      food.servingSize,
+      food.servingSize
+    );
+
     const newEntry = {
       id: `entry-${Date.now()}-${Math.random().toString(36).substring(2, 11)}`,
       foodItem: food,
       servingSize: food.servingSize,
       servingUnit: food.servingUnit,
       timestamp: new Date(),
-      nutritionalValues: food.nutritionalInfo
+      nutritionalValues
     };
 
+    const previousEntries = foodLogEntries;
     const updatedEntries = [...foodLogEntries, newEntry];
-    setFoodLogEntries(updatedEntries);
-    saveFoodLog(updatedEntries);
+    persistFoodLog(updatedEntries, previousEntries);
     setIsAddFoodModalOpen(false);
   };
 
@@ -105,18 +115,18 @@ function NutritionalCalculatorContent() {
       nutritionalValues: updatedNutrition
     };
 
+    const previousEntries = foodLogEntries;
     const updatedEntries = foodLogEntries.map(entry =>
       entry.id === updatedEntry.id ? entryWithUpdatedNutrition : entry
     );
-    
-    setFoodLogEntries(updatedEntries);
-    saveFoodLog(updatedEntries);
+
+    persistFoodLog(updatedEntries, previousEntries);
   };
 
   const handleEntryDelete = (entryId) => {
+    const previousEntries = foodLogEntries;
     const updatedEntries = foodLogEntries.filter(entry => entry.id !== entryId);
-    setFoodLogEntries(updatedEntries);
-    saveFoodLog(updatedEntries);
+    persistFoodLog(updatedEntries, previousEntries);
   };
 
   const handleScanSuccess = async (barcode) => {
@@ -418,6 +428,7 @@ function NutritionalCalculatorContent() {
                 </div>
                 
                 <FoodLog
+                  key={unitPreferencesVersion}
                   date={currentDate}
                   entries={foodLogEntries}
                   onEntryUpdate={handleEntryUpdate}
@@ -442,6 +453,7 @@ function NutritionalCalculatorContent() {
       <UnitPreferencesModal
         isOpen={isUnitPreferencesOpen}
         onClose={() => setIsUnitPreferencesOpen(false)}
+        onSave={() => setUnitPreferencesVersion((version) => version + 1)}
       />
 
       {/* Nutrition Goals Modal */}
@@ -459,8 +471,10 @@ function NutritionalCalculatorContent() {
 
 export default function Home() {
   return (
-    <ThemeProvider>
-      <NutritionalCalculatorContent />
-    </ThemeProvider>
+    <ErrorBoundary>
+      <ThemeProvider>
+        <NutritionalCalculatorContent />
+      </ThemeProvider>
+    </ErrorBoundary>
   );
 }

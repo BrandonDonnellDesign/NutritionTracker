@@ -12,3 +12,4 @@ export * from './AddFoodModal';
 export * from './UnitSelector';
 export * from './ConfirmDialog';
 export * from './NutritionGoalsModal';
+export * from './ErrorBoundary';

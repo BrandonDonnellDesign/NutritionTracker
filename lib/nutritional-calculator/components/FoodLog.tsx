@@ -20,7 +20,10 @@ import {
   convertUnits, 
   getCompatibleUnits,
   formatUnit,
-  toServingUnit
+  toServingUnit,
+  getUserPreferredUnits,
+  isWeightUnit,
+  isVolumeUnit,
 } from '../utils/units';
 
 // Initialize nutrition calculator service
@@ -182,6 +185,24 @@ export function FoodLog({ entries, onEntryUpdate, onEntryDelete }: FoodLogProps)
     return `${Math.round(value * 10) / 10}${unit}`;
   };
 
+  const formatServingForDisplay = (entry: LogEntry) => {
+    const storedUnit = toServingUnit(entry.servingUnit);
+    const preferences = getUserPreferredUnits();
+    let displayUnit = storedUnit;
+
+    if (isWeightUnit(storedUnit)) {
+      displayUnit = preferences.weight;
+    } else if (isVolumeUnit(storedUnit)) {
+      displayUnit = preferences.volume;
+    }
+
+    const displaySize = displayUnit === storedUnit
+      ? entry.servingSize
+      : convertUnits(entry.servingSize, storedUnit, displayUnit);
+
+    return `${Math.round(displaySize * 100) / 100} ${formatUnit(displaySize, displayUnit)}`;
+  };
+
   // Render entry group
   const renderEntryGroup = (title: string, groupEntries: LogEntry[]) => {
     if (groupEntries.length === 0) return null;
@@ -255,7 +276,7 @@ export function FoodLog({ entries, onEntryUpdate, onEntryDelete }: FoodLogProps)
         <div className="mb-3">
           {!isEditing ? (
             <span className="text-sm font-medium text-gray-700 dark:text-gray-300">
-              Serving: {entry.servingSize} {formatUnit(entry.servingSize, toServingUnit(entry.servingUnit))}
+              Serving: {formatServingForDisplay(entry)}
             </span>
           ) : (
             <div className="flex items-center gap-2 flex-wrap">
