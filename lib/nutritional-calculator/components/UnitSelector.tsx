@@ -54,9 +54,10 @@ export function UnitSelector({
 interface UnitPreferencesModalProps {
   isOpen: boolean;
   onClose: () => void;
+  onSave?: (preferences: ReturnType<typeof getUserPreferredUnits>) => void;
 }
 
-export function UnitPreferencesModal({ isOpen, onClose }: UnitPreferencesModalProps) {
+export function UnitPreferencesModal({ isOpen, onClose, onSave }: UnitPreferencesModalProps) {
   const [preferences, setPreferences] = useState(() => getUserPreferredUnits());
 
   const handleSystemChange = (system: 'metric' | 'imperial') => {
@@ -70,9 +71,8 @@ export function UnitPreferencesModal({ isOpen, onClose }: UnitPreferencesModalPr
 
   const handleSave = () => {
     saveUserPreferredUnits(preferences);
+    onSave?.(preferences);
     onClose();
-    // Reload page to apply new units
-    window.location.reload();
   };
 
   if (!isOpen) return null;
@@ -81,7 +81,7 @@ export function UnitPreferencesModal({ isOpen, onClose }: UnitPreferencesModalPr
     <div className="fixed inset-0 z-50 overflow-y-auto">
       {/* Backdrop */}
       <div 
-        className="fixed inset-0 bg-black bg-opacity-50 transition-opacity"
+        className="fixed inset-0 bg-black/50 transition-opacity"
         onClick={onClose}
       />
       

@@ -29,6 +29,12 @@ export interface FoodItem {
   ingredients?: string[];
   allergens?: string[];
   categories?: string[];
+  isCustom?: boolean;
+  updatedAt?: string;
+}
+
+export interface CustomFood extends FoodItem {
+  isCustom: true;
 }
 
 export interface LogEntry {
@@ -131,6 +137,15 @@ export interface StorageService {
   cacheFood(food: FoodItem): Promise<void>;
   getCachedFood(identifier: string): Promise<FoodItem | null>;
   clearCache(): Promise<void>;
+  saveCustomFood(food: FoodItem): Promise<FoodItem>;
+  loadCustomFoods(): Promise<FoodItem[]>;
+  deleteCustomFood(foodId: string): Promise<void>;
+}
+
+export interface UnitPreferences {
+  weight: 'g' | 'kg' | 'oz' | 'lb';
+  volume: 'ml' | 'l' | 'fl oz' | 'cup' | 'tbsp' | 'tsp';
+  system: 'metric' | 'imperial';
 }
 
 // Storage data structures

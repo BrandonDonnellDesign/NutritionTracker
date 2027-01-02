@@ -95,8 +95,7 @@ describe('/api/foods input validation', () => {
     expect(requestedUrl.searchParams.get('search_terms')).toBe('apple');
   });
 
-  // SKIP: intended hardening — reject oversized search strings before proxying.
-  it.skip('rejects search terms longer than 100 characters', async () => {
+  it('rejects search terms longer than 100 characters', async () => {
     const longQuery = 'a'.repeat(101);
     const response = await GET(
       makeRequest(`/api/foods?search_terms=${encodeURIComponent(longQuery)}`)
@@ -106,9 +105,7 @@ describe('/api/foods input validation', () => {
     expect(global.fetch).not.toHaveBeenCalled();
   });
 
-  // SKIP: intended hardening — forward only known Open Food Facts search params
-  // instead of copying every query key from the incoming request.
-  it.skip('does not forward unexpected query parameters to Open Food Facts', async () => {
+  it('does not forward unexpected query parameters to Open Food Facts', async () => {
     global.fetch.mockResolvedValueOnce({
       ok: true,
       status: 200,

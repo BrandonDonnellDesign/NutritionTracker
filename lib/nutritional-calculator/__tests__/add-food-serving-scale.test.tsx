@@ -62,10 +62,7 @@ describe('Add food serving-size scaling', () => {
     expect(screen.getByText('104')).toBeInTheDocument();
   });
 
-  // SKIP: AddFoodModal currently forwards the original nutritionalInfo after
-  // changing servingSize. Intended behavior is to scale calories and macros
-  // with the chosen serving before the food is added to the log.
-  it.skip('scales nutrition with serving size when adding food to the log', () => {
+  it('scales nutrition with serving size when adding food to the log', () => {
     const onFoodSelect = jest.fn();
 
     render(

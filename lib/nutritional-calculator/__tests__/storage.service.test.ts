@@ -80,7 +80,7 @@ describe('StorageService', () => {
 
   describe('Food Log Management', () => {
     it('should save and load food log entries using localStorage', async () => {
-      const testDate = new Date('2024-01-15');
+      const testDate = new Date(2024, 0, 15);
       const testEntries = [createTestLogEntry()];
       
       // Mock successful localStorage operations
@@ -112,7 +112,7 @@ describe('StorageService', () => {
     });
 
     it('should return empty array when no food log exists', async () => {
-      const testDate = new Date('2024-01-16');
+      const testDate = new Date(2024, 0, 16);
       
       (localStorage.getItem as jest.Mock).mockReturnValue(null);
 
@@ -121,7 +121,7 @@ describe('StorageService', () => {
     });
 
     it('should handle corrupted food log data gracefully', async () => {
-      const testDate = new Date('2024-01-15');
+      const testDate = new Date(2024, 0, 15);
       
       (localStorage.getItem as jest.Mock).mockReturnValue('invalid-json');
       (localStorage.removeItem as jest.Mock).mockImplementation(() => {});
@@ -208,7 +208,7 @@ describe('StorageService', () => {
 
   describe('Error Handling', () => {
     it('should handle localStorage quota exceeded error', async () => {
-      const testDate = new Date('2024-01-15');
+      const testDate = new Date(2024, 0, 15);
       const testEntries = [createTestLogEntry()];
 
       let callCount = 0;
@@ -264,7 +264,7 @@ describe('StorageService', () => {
 
   describe('Data Integrity', () => {
     it('should preserve timestamp as Date objects', async () => {
-      const testDate = new Date('2024-01-15');
+      const testDate = new Date(2024, 0, 15);
       const testEntry = createTestLogEntry();
       const originalTimestamp = testEntry.timestamp;
 
@@ -286,7 +286,7 @@ describe('StorageService', () => {
     });
 
     it('should format date keys consistently', async () => {
-      const testDate = new Date('2024-01-15T14:30:00Z');
+      const testDate = new Date(2024, 0, 15, 14, 30, 0);
       const testEntries = [createTestLogEntry()];
 
       (localStorage.setItem as jest.Mock).mockImplementation(() => {});
@@ -299,13 +299,7 @@ describe('StorageService', () => {
       );
     });
 
-    // SKIP: formatDateKey currently uses toISOString(), which is the UTC day.
-    // Intended behavior is the local calendar day so an evening log is stored
-    // under the user's date, not the next UTC date. This case uses a UTC
-    // instant that is still January 15 in America/Los_Angeles. Backend track
-    // should fix storage.service.ts; run with TZ=America/Los_Angeles to
-    // observe the current mismatch.
-    it.skip('should use the local calendar day rather than the UTC day for food log keys', async () => {
+    it('should use the local calendar day rather than the UTC day for food log keys', async () => {
       const instant = new Date('2024-01-16T04:00:00.000Z');
       const localKey = [
         instant.getFullYear(),
