@@ -1,8 +1,8 @@
-# Nutritional Calculator Interface
+# Nourish Interface
 
 ## Overview
 
-The Nutritional Calculator interface is a comprehensive web application built with Next.js 16 and React 18 that allows users to track their daily food intake and monitor nutritional information. The interface integrates all the core components and services we've built to provide a seamless user experience.
+Nourish is a local-first nutrition tracker built with Next.js 16 and React 19. The dashboard lives at `/` and lets users search foods, scan barcodes, log meals, and review daily nutrition. Food logs and preferences stay in the browser.
 
 ## Features Implemented
 
@@ -48,12 +48,12 @@ The Nutritional Calculator interface is a comprehensive web application built wi
 ### Architecture
 - **Component-Based**: Modular React components with clear separation of concerns
 - **Service Layer**: Dedicated services for nutrition calculations, storage, and food database
-- **Type Safety**: Full TypeScript implementation with comprehensive type definitions
+- **Type Safety**: Shared TypeScript types and a project `typecheck` script
 - **State Management**: React hooks and context for efficient state management
 
 ### Key Components
 
-#### Main Page (`app/nutritional-calculator/page.js`)
+#### Main Page (`app/page.js`)
 - Orchestrates all components and manages global state
 - Handles date navigation and food log persistence
 - Integrates with storage and calculation services
@@ -105,13 +105,8 @@ The Nutritional Calculator interface is a comprehensive web application built wi
 
 ## Demo Features
 
-### Sample Data
-The interface includes sample food items for demonstration:
-- **Apple** (Fresh Farms) - 52 calories per 100g
-- **Banana** (Tropical Fruits Co) - 89 calories per 100g
-- **Chicken Breast** (Premium Poultry) - 165 calories per 100g
-- **Brown Rice** (Whole Grains) - 111 calories per 100g
-- **Greek Yogurt** (Creamy Dairy) - 59 calories per 100g
+### Food data
+Search and barcode lookup use the Open Food Facts API through the same-origin `/api/foods` route. A small local sample list is only a fallback when a browser search cannot reach the API.
 
 ### Interactive Features
 1. **Search Functionality**: Try searching for "apple", "chicken", or "yogurt"
@@ -123,7 +118,7 @@ The interface includes sample food items for demonstration:
 ## Getting Started
 
 ### Prerequisites
-- Node.js 18+ 
+- Node.js 20.9+
 - npm or yarn package manager
 
 ### Installation
@@ -139,7 +134,7 @@ npm run build
 ```
 
 ### Usage
-1. Navigate to `http://localhost:3000/nutritional-calculator`
+1. Navigate to `http://localhost:3000/`
 2. Use the search functionality to find food items
 3. Add items to your daily log
 4. Monitor your nutritional progress in the daily summary
@@ -158,22 +153,21 @@ npm run build
 - **SSR Compatibility**: Server-side rendering support with proper hydration
 
 ## Security Considerations
-- **Input Validation**: All user inputs validated on both client and server
+- **Input Validation**: `/api/foods` rejects invalid barcodes and empty searches before calling Open Food Facts
 - **XSS Protection**: Proper sanitization of user-generated content
 - **HTTPS Required**: Camera access requires secure connection in production
-- **Data Privacy**: All data stored locally, no external data transmission
+- **Data Privacy**: Food logs and preferences stay in local browser storage. Search and barcode lookup send the query or barcode to Open Food Facts through `/api/foods`.
 
 ## Future Enhancements
 - **Offline Support**: Service worker for offline functionality
 - **Data Export**: Export food logs to CSV or PDF
 - **Meal Planning**: Advanced meal planning and recipe features
-- **Nutritional Goals**: Customizable daily nutritional targets
 - **Social Features**: Share meals and progress with friends
 - **Barcode Database**: Expanded barcode database integration
 
 ## Testing
 The interface includes comprehensive testing:
-- **Unit Tests**: 91+ tests covering all components and services
+- **Unit Tests**: Jest coverage for components, services, and `/api/foods` validation
 - **Integration Tests**: End-to-end workflow validation
 - **Property-Based Tests**: Universal correctness validation
 - **Accessibility Tests**: Screen reader and keyboard navigation testing

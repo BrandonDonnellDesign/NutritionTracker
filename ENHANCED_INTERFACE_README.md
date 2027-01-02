@@ -1,4 +1,4 @@
-# Enhanced Nutritional Calculator Interface
+# Nourish Interface
 
 ## 🎉 New Features Implemented
 
@@ -135,12 +135,12 @@
 - **Local Storage**: Preferences and food logs stored locally
 - **Data Persistence**: All settings and logs persist across sessions
 - **Privacy Focused**: No personal data sent to external servers
-- **Backup Ready**: Easy export/import functionality (future enhancement)
+- **Local only**: Logs and preferences stay in this browser; there is no cloud sync
 
 ## 🎯 **Getting Started with Enhanced Features**
 
 ### **Quick Setup**
-1. **Visit the App**: Navigate to `/nutritional-calculator`
+1. **Visit the App**: Navigate to `/`
 2. **Choose Theme**: Click the theme toggle to set your preference
 3. **Set Units**: Click settings to configure your measurement preferences
 4. **Start Logging**: Search for real foods or scan barcodes to begin tracking
@@ -160,10 +160,8 @@
 ## 🔮 **Future Enhancements**
 
 ### **Planned Features**
-- **Custom Foods**: Create and save your own food items
 - **Meal Planning**: Plan meals in advance with nutritional targets
 - **Export Data**: Export your food logs and nutritional data
-- **Nutritional Goals**: Set custom daily nutritional targets
 - **Progress Charts**: Visual charts showing nutritional trends over time
 - **Recipe Calculator**: Calculate nutrition for homemade recipes
 
@@ -176,7 +174,7 @@
 
 ## 🎉 **Summary**
 
-The enhanced nutritional calculator now offers:
+Nourish now offers:
 
 ✅ **Professional dark theme** with smooth transitions  
 ✅ **Flexible unit system** with metric/imperial support  

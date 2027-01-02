@@ -1,6 +1,6 @@
-# Nutritional Calculator Feature
+# Nourish nutrition library
 
-This directory contains the implementation of the Nutritional Calculator feature for the Next.js 16 application.
+This directory contains the nutrition-tracking components, services, and types used by the Nourish dashboard at `/`.
 
 ## Directory Structure
 
