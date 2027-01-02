@@ -4,7 +4,7 @@
 
 import React, { createContext, useContext, useEffect, useState } from 'react';
 
-type Theme = 'light' | 'dark';
+export type Theme = 'light' | 'dark';
 
 interface ThemeContextType {
   theme: Theme;
@@ -14,39 +14,47 @@ interface ThemeContextType {
 
 const ThemeContext = createContext<ThemeContextType | undefined>(undefined);
 
+export const THEME_STORAGE_KEY = 'nutritional_calculator_theme';
+
+export function isTheme(value: unknown): value is Theme {
+  return value === 'light' || value === 'dark';
+}
+
 function getInitialTheme(): Theme {
   if (typeof window === 'undefined') return 'dark';
 
   try {
-    const savedTheme = localStorage.getItem('nutritional_calculator_theme');
-    if (savedTheme === 'light' || savedTheme === 'dark') return savedTheme;
+    const savedTheme = localStorage.getItem(THEME_STORAGE_KEY);
+    if (isTheme(savedTheme)) return savedTheme;
   } catch (error) {
     console.warn('Failed to load theme preference:', error);
   }
 
-  return window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+  return 'dark';
+}
+
+function applyThemeClass(theme: Theme) {
+  document.documentElement.classList.remove('light', 'dark');
+  document.documentElement.classList.add(theme);
 }
 
 export function ThemeProvider({ children }: { children: React.ReactNode }) {
   const [theme, setThemeState] = useState<Theme>(getInitialTheme);
 
-  // Apply theme to document
   useEffect(() => {
-    if (typeof window !== 'undefined') {
-      document.documentElement.classList.remove('light', 'dark');
-      document.documentElement.classList.add(theme);
-      
-      // Save to localStorage
-      try {
-        localStorage.setItem('nutritional_calculator_theme', theme);
-      } catch (error) {
-        console.warn('Failed to save theme preference:', error);
-      }
+    if (typeof window === 'undefined') return;
+
+    applyThemeClass(theme);
+
+    try {
+      localStorage.setItem(THEME_STORAGE_KEY, theme);
+    } catch (error) {
+      console.warn('Failed to save theme preference:', error);
     }
   }, [theme]);
 
   const toggleTheme = () => {
-    setThemeState(prev => prev === 'light' ? 'dark' : 'light');
+    setThemeState((prev) => (prev === 'light' ? 'dark' : 'light'));
   };
 
   const setTheme = (newTheme: Theme) => {
