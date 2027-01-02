@@ -85,6 +85,7 @@ export interface ScanResult {
 export interface FoodSearchProps {
   onFoodSelect: (food: FoodItem) => void;
   placeholder?: string;
+  clearOnSelect?: boolean;
 }
 
 export interface SearchResult {

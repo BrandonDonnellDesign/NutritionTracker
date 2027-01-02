@@ -26,25 +26,23 @@ import {
   isVolumeUnit,
 } from '../utils/units';
 
-// Initialize nutrition calculator service
 const nutritionCalculator = new NutritionCalculatorServiceImpl();
 
 export function FoodLog({ entries, onEntryUpdate, onEntryDelete }: FoodLogProps) {
   const [editingEntry, setEditingEntry] = useState<string | null>(null);
   const [editingServingSize, setEditingServingSize] = useState<number>(0);
   const [editingServingUnit, setEditingServingUnit] = useState<ServingUnit>('g');
+  const [servingError, setServingError] = useState<string | null>(null);
   const [deleteConfirm, setDeleteConfirm] = useState<{ isOpen: boolean; entryId: string; foodName: string }>({
     isOpen: false,
     entryId: '',
     foodName: ''
   });
 
-  // Sort entries by timestamp (most recent first)
   const sortedEntries = useMemo(() => {
     return [...entries].sort((a, b) => new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime());
   }, [entries]);
 
-  // Group entries by time periods (breakfast, lunch, dinner, snacks)
   const groupedEntries = useMemo(() => {
     const groups = {
       breakfast: [] as LogEntry[],
@@ -69,35 +67,29 @@ export function FoodLog({ entries, onEntryUpdate, onEntryDelete }: FoodLogProps)
     return groups;
   }, [sortedEntries]);
 
-  // Handle serving size edit start
   const startEditingServing = (entry: LogEntry) => {
     setEditingEntry(entry.id);
     setEditingServingSize(entry.servingSize);
     setEditingServingUnit(toServingUnit(entry.servingUnit));
+    setServingError(null);
   };
 
-  // Handle serving size edit save
   const saveServingSize = (entry: LogEntry) => {
     if (editingServingSize <= 0) {
-      alert('Serving size must be greater than 0');
+      setServingError('Serving size must be greater than 0');
       return;
     }
 
-    // Calculate the actual serving size in the original unit
     let adjustedServingSize: number;
     
     if (editingServingUnit === 'serving') {
-      // If unit is 'serving', multiply by original serving size
       adjustedServingSize = editingServingSize * entry.foodItem.servingSize;
     } else if (editingServingUnit === entry.servingUnit) {
-      // Same unit as original
       adjustedServingSize = editingServingSize;
     } else {
-      // Convert serving size to original unit
       adjustedServingSize = convertUnits(editingServingSize, editingServingUnit, toServingUnit(entry.servingUnit));
     }
 
-    // Calculate new nutritional values based on new serving size
     const newNutritionalValues = nutritionCalculator.calculateNutritionForServing(
       entry.foodItem.nutritionalInfo,
       entry.foodItem.servingSize,
@@ -114,16 +106,16 @@ export function FoodLog({ entries, onEntryUpdate, onEntryDelete }: FoodLogProps)
     setEditingEntry(null);
     setEditingServingSize(0);
     setEditingServingUnit('g');
+    setServingError(null);
   };
 
-  // Handle serving size edit cancel
   const cancelEditingServing = () => {
     setEditingEntry(null);
     setEditingServingSize(0);
     setEditingServingUnit('g');
+    setServingError(null);
   };
 
-  // Handle unit change during editing
   const handleEditingUnitChange = (newUnit: ServingUnit) => {
     if (editingServingUnit !== newUnit) {
       const currentEntry = entries.find(e => e.id === editingEntry);
@@ -132,28 +124,23 @@ export function FoodLog({ entries, onEntryUpdate, onEntryDelete }: FoodLogProps)
       let convertedSize: number;
       
       if (newUnit === 'serving') {
-        // Converting to serving: 1 serving = original serving size
         convertedSize = editingServingUnit === currentEntry.servingUnit 
           ? editingServingSize / currentEntry.foodItem.servingSize 
-          : 1; // Default to 1 serving if converting from a different unit type
+          : 1;
       } else if (editingServingUnit === 'serving') {
-        // Converting from serving: multiply by original serving size
         convertedSize = editingServingSize * currentEntry.foodItem.servingSize;
-        // If the target unit is different from the original, convert it
         if (newUnit !== currentEntry.servingUnit) {
           convertedSize = convertUnits(convertedSize, toServingUnit(currentEntry.servingUnit), newUnit);
         }
       } else {
-        // Regular unit conversion
         convertedSize = convertUnits(editingServingSize, editingServingUnit, newUnit);
       }
       
-      setEditingServingSize(Math.round(convertedSize * 100) / 100); // Round to 2 decimal places
+      setEditingServingSize(Math.round(convertedSize * 100) / 100);
       setEditingServingUnit(newUnit);
     }
   };
 
-  // Handle entry deletion with confirmation
   const handleDeleteEntry = (entryId: string, foodName: string) => {
     setDeleteConfirm({
       isOpen: true,
@@ -171,7 +158,6 @@ export function FoodLog({ entries, onEntryUpdate, onEntryDelete }: FoodLogProps)
     setDeleteConfirm({ isOpen: false, entryId: '', foodName: '' });
   };
 
-  // Format time for display
   const formatTime = (timestamp: Date) => {
     return new Date(timestamp).toLocaleTimeString('en-US', {
       hour: 'numeric',
@@ -180,7 +166,6 @@ export function FoodLog({ entries, onEntryUpdate, onEntryDelete }: FoodLogProps)
     });
   };
 
-  // Format nutritional value
   const formatNutritionalValue = (value: number, unit: string) => {
     return `${Math.round(value * 10) / 10}${unit}`;
   };
@@ -203,14 +188,13 @@ export function FoodLog({ entries, onEntryUpdate, onEntryDelete }: FoodLogProps)
     return `${Math.round(displaySize * 100) / 100} ${formatUnit(displaySize, displayUnit)}`;
   };
 
-  // Render entry group
   const renderEntryGroup = (title: string, groupEntries: LogEntry[]) => {
     if (groupEntries.length === 0) return null;
 
     return (
-      <div className="mb-7" key={title}>
-        <h3 className="mb-3 flex items-center gap-2 text-xs font-bold uppercase tracking-[0.15em] text-slate-400 dark:text-slate-500">
-          <span className="size-1.5 rounded-full bg-emerald-400" /> {title}
+      <div className="mb-6" key={title}>
+        <h3 className="mb-3 text-xs font-semibold uppercase tracking-[0.12em] text-[var(--muted)]">
+          {title}
         </h3>
         <div className="space-y-3">
           {groupEntries.map(entry => renderEntry(entry))}
@@ -219,35 +203,36 @@ export function FoodLog({ entries, onEntryUpdate, onEntryDelete }: FoodLogProps)
     );
   };
 
-  // Render individual entry
   const renderEntry = (entry: LogEntry) => {
     const isEditing = editingEntry === entry.id;
     const nutrition = entry.nutritionalValues;
 
     return (
-      <div key={entry.id} className="rounded-2xl border border-slate-200/80 bg-slate-50/60 p-4 transition hover:-translate-y-0.5 hover:border-emerald-200 hover:bg-white hover:shadow-lg hover:shadow-slate-900/5 dark:border-slate-700 dark:bg-slate-950/30 dark:hover:border-emerald-800 dark:hover:bg-slate-900">
-        <div className="flex justify-between items-start mb-3">
-          <div className="flex-1">
-            <h4 className="font-semibold text-gray-900 dark:text-gray-100 text-lg">{entry.foodItem.name}</h4>
+      <div key={entry.id} className="rounded-[8px] border border-[var(--border)] bg-[var(--surface)] p-4">
+        <div className="mb-3 flex items-start justify-between gap-3">
+          <div className="min-w-0 flex-1">
+            <h4 className="truncate text-base font-semibold text-[var(--text)]">{entry.foodItem.name}</h4>
             {entry.foodItem.brand && (
-              <span className="text-sm text-gray-600 dark:text-gray-400 block mt-1">{entry.foodItem.brand}</span>
+              <span className="mt-1 block truncate text-sm text-[var(--muted)]">{entry.foodItem.brand}</span>
             )}
-            <span className="text-xs text-gray-500 dark:text-gray-500 mt-1 block">{formatTime(entry.timestamp)}</span>
+            <span className="mt-1 block text-xs text-[var(--muted)]">{formatTime(entry.timestamp)}</span>
           </div>
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-1">
             {!isEditing ? (
               <>
                 <button
                   onClick={() => startEditingServing(entry)}
-                  className="p-2 text-blue-600 dark:text-blue-400 hover:bg-blue-50 dark:hover:bg-blue-900/20 rounded-md transition-colors"
+                  className="icon-button size-9"
                   title="Edit serving size"
+                  aria-label="Edit serving size"
                 >
                   <Edit3 className="h-4 w-4" />
                 </button>
                 <button
                   onClick={() => handleDeleteEntry(entry.id, entry.foodItem.name)}
-                  className="p-2 text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-900/20 rounded-md transition-colors"
+                  className="icon-button size-9"
                   title="Remove from log"
+                  aria-label="Remove from log"
                 >
                   <Trash2 className="h-4 w-4" />
                 </button>
@@ -256,15 +241,17 @@ export function FoodLog({ entries, onEntryUpdate, onEntryDelete }: FoodLogProps)
               <>
                 <button
                   onClick={() => saveServingSize(entry)}
-                  className="p-2 text-green-600 dark:text-green-400 hover:bg-green-50 dark:hover:bg-green-900/20 rounded-md transition-colors"
+                  className="icon-button size-9"
                   title="Save changes"
+                  aria-label="Save changes"
                 >
                   <Check className="h-4 w-4" />
                 </button>
                 <button
                   onClick={cancelEditingServing}
-                  className="p-2 text-gray-600 dark:text-gray-400 hover:bg-gray-50 dark:hover:bg-gray-700 rounded-md transition-colors"
+                  className="icon-button size-9"
                   title="Cancel editing"
+                  aria-label="Cancel editing"
                 >
                   <X className="h-4 w-4" />
                 </button>
@@ -275,54 +262,66 @@ export function FoodLog({ entries, onEntryUpdate, onEntryDelete }: FoodLogProps)
 
         <div className="mb-3">
           {!isEditing ? (
-            <span className="text-sm font-medium text-gray-700 dark:text-gray-300">
+            <span className="text-sm font-medium text-[var(--text)]">
               Serving: {formatServingForDisplay(entry)}
             </span>
           ) : (
-            <div className="flex items-center gap-2 flex-wrap">
-              <span className="text-sm text-gray-600 dark:text-gray-400">Serving:</span>
-              <input
-                type="number"
-                value={editingServingSize}
-                onChange={(e) => setEditingServingSize(parseFloat(e.target.value) || 0)}
-                min="0.1"
-                step="0.1"
-                className="w-20 px-2 py-1 text-sm border border-gray-300 dark:border-gray-600 rounded bg-white dark:bg-gray-700 text-gray-900 dark:text-gray-100 focus:ring-2 focus:ring-blue-500 focus:border-transparent"
-              />
-              <UnitSelector
-                currentUnit={editingServingUnit}
-                onUnitChange={handleEditingUnitChange}
-                compatibleUnits={getCompatibleUnits(toServingUnit(entry.servingUnit))}
-                className="text-sm"
-              />
+            <div className="space-y-2">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="text-sm text-[var(--muted)]">Serving:</span>
+                <input
+                  type="number"
+                  value={editingServingSize}
+                  onChange={(e) => {
+                    setEditingServingSize(parseFloat(e.target.value) || 0);
+                    setServingError(null);
+                  }}
+                  min="0.1"
+                  step="0.1"
+                  aria-invalid={Boolean(servingError)}
+                  aria-describedby={servingError ? `serving-error-${entry.id}` : undefined}
+                  className="field w-20"
+                />
+                <UnitSelector
+                  currentUnit={editingServingUnit}
+                  onUnitChange={handleEditingUnitChange}
+                  compatibleUnits={getCompatibleUnits(toServingUnit(entry.servingUnit))}
+                  className="text-sm"
+                />
+              </div>
+              {servingError && (
+                <p id={`serving-error-${entry.id}`} role="alert" className="text-sm text-[var(--danger)]">
+                  {servingError}
+                </p>
+              )}
             </div>
           )}
         </div>
 
-        <div className="grid grid-cols-2 gap-px overflow-hidden rounded-xl bg-slate-200/70 md:grid-cols-4 dark:bg-slate-700">
-          <div className="bg-white/80 p-3 text-center dark:bg-slate-800/80">
-            <div className="text-lg font-semibold text-gray-900 dark:text-gray-100">
+        <div className="grid grid-cols-2 gap-px overflow-hidden rounded-[8px] border border-[var(--border)] bg-[var(--border)] md:grid-cols-4">
+          <div className="bg-[var(--surface-2)] p-3 text-center">
+            <div className="text-lg font-semibold text-[var(--text)]">
               {formatNutritionalValue(nutrition.calories, '')}
             </div>
-            <div className="text-xs text-gray-600 dark:text-gray-400">calories</div>
+            <div className="text-xs text-[var(--muted)]">calories</div>
           </div>
-          <div className="bg-white/80 p-3 text-center dark:bg-slate-800/80">
-            <div className="text-lg font-semibold text-gray-900 dark:text-gray-100">
+          <div className="bg-[var(--surface-2)] p-3 text-center">
+            <div className="text-lg font-semibold text-[var(--text)]">
               {formatNutritionalValue(nutrition.protein, '')}g
             </div>
-            <div className="text-xs text-gray-600 dark:text-gray-400">protein</div>
+            <div className="text-xs text-[var(--muted)]">protein</div>
           </div>
-          <div className="bg-white/80 p-3 text-center dark:bg-slate-800/80">
-            <div className="text-lg font-semibold text-gray-900 dark:text-gray-100">
+          <div className="bg-[var(--surface-2)] p-3 text-center">
+            <div className="text-lg font-semibold text-[var(--text)]">
               {formatNutritionalValue(nutrition.carbohydrates, '')}g
             </div>
-            <div className="text-xs text-gray-600 dark:text-gray-400">carbs</div>
+            <div className="text-xs text-[var(--muted)]">carbs</div>
           </div>
-          <div className="bg-white/80 p-3 text-center dark:bg-slate-800/80">
-            <div className="text-lg font-semibold text-gray-900 dark:text-gray-100">
+          <div className="bg-[var(--surface-2)] p-3 text-center">
+            <div className="text-lg font-semibold text-[var(--text)]">
               {formatNutritionalValue(nutrition.fat, '')}g
             </div>
-            <div className="text-xs text-gray-600 dark:text-gray-400">fat</div>
+            <div className="text-xs text-[var(--muted)]">fat</div>
           </div>
         </div>
       </div>
@@ -331,14 +330,11 @@ export function FoodLog({ entries, onEntryUpdate, onEntryDelete }: FoodLogProps)
 
   return (
     <div className="space-y-6">
-      {/* Food Entries */}
       <div>
         {entries.length === 0 ? (
-          <div className="rounded-2xl border border-dashed border-slate-300 bg-slate-50/60 px-6 py-14 text-center dark:border-slate-700 dark:bg-slate-950/20">
-            <div className="text-gray-500 dark:text-gray-400">
-              <p className="mb-2 text-lg font-bold text-slate-700 dark:text-slate-200">No food entries for this day.</p>
-              <p className="text-sm">Start by adding some food items to track your nutrition!</p>
-            </div>
+          <div className="rounded-[8px] border border-dashed border-[var(--border)] px-4 py-12 text-center">
+            <p className="mb-2 text-base font-semibold text-[var(--text)]">No food entries for this day.</p>
+            <p className="text-sm text-[var(--muted)]">Start by adding some food items to track your nutrition!</p>
           </div>
         ) : (
           <div className="space-y-6">
@@ -350,31 +346,29 @@ export function FoodLog({ entries, onEntryUpdate, onEntryDelete }: FoodLogProps)
         )}
       </div>
 
-      {/* Summary Stats */}
       {entries.length > 0 && (
-        <div className="rounded-2xl border border-emerald-200 bg-emerald-50/70 p-4 dark:border-emerald-800 dark:bg-emerald-500/10">
-          <h3 className="mb-3 text-sm font-bold text-emerald-900 dark:text-emerald-100">Daily Summary</h3>
+        <div className="rounded-[8px] border border-[var(--border)] bg-[var(--surface-2)] p-4">
+          <h3 className="mb-3 text-sm font-semibold text-[var(--text)]">Daily Summary</h3>
           <div className="flex flex-wrap gap-6">
-            <div className="text-center">
-              <div className="text-2xl font-bold text-blue-900 dark:text-blue-100">
+            <div>
+              <div className="text-2xl font-semibold text-[var(--text)]">
                 {entries.length}
               </div>
-              <div className="text-sm text-blue-700 dark:text-blue-300">Total Entries</div>
+              <div className="text-sm text-[var(--muted)]">Total Entries</div>
             </div>
-            <div className="text-center">
-              <div className="text-2xl font-bold text-blue-900 dark:text-blue-100">
+            <div>
+              <div className="text-2xl font-semibold text-[var(--text)]">
                 {formatNutritionalValue(
                   entries.reduce((sum, entry) => sum + entry.nutritionalValues.calories, 0),
                   ''
                 )}
               </div>
-              <div className="text-sm text-blue-700 dark:text-blue-300">Total Calories</div>
+              <div className="text-sm text-[var(--muted)]">Total Calories</div>
             </div>
           </div>
         </div>
       )}
 
-      {/* Delete Confirmation Dialog */}
       <ConfirmDialog
         isOpen={deleteConfirm.isOpen}
         onClose={cancelDelete}
