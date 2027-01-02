@@ -299,6 +299,31 @@ describe('StorageService', () => {
       );
     });
 
+    // SKIP: formatDateKey currently uses toISOString(), which is the UTC day.
+    // Intended behavior is the local calendar day so an evening log is stored
+    // under the user's date, not the next UTC date. This case uses a UTC
+    // instant that is still January 15 in America/Los_Angeles. Backend track
+    // should fix storage.service.ts; run with TZ=America/Los_Angeles to
+    // observe the current mismatch.
+    it.skip('should use the local calendar day rather than the UTC day for food log keys', async () => {
+      const instant = new Date('2024-01-16T04:00:00.000Z');
+      const localKey = [
+        instant.getFullYear(),
+        String(instant.getMonth() + 1).padStart(2, '0'),
+        String(instant.getDate()).padStart(2, '0'),
+      ].join('-');
+      const testEntries = [createTestLogEntry()];
+
+      (localStorage.setItem as jest.Mock).mockImplementation(() => {});
+
+      await storageService.saveFoodLog(instant, testEntries);
+
+      expect(localStorage.setItem).toHaveBeenCalledWith(
+        `nutritional_calculator_log_${localKey}`,
+        expect.stringContaining(`"date":"${localKey}"`)
+      );
+    });
+
     it('should use barcode as cache key when available, otherwise food ID', async () => {
       const foodWithBarcode = createTestFoodItem();
       const foodWithoutBarcode = { ...createTestFoodItem(), barcode: undefined };

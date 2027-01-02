@@ -1,20 +1,20 @@
-# Nutrition Tracker
+# Nourish
 
-A Next.js nutrition and food-logging application with food search, barcode scanning, daily nutrition summaries, and configurable nutrition goals.
+Nourish is a local-first nutrition tracker. Search for foods, scan barcodes, log meals, and review daily calories and macros. Food logs, goals, theme, and unit preferences stay in the browser; the app does not use a backend database.
 
 ## Features
 
-- Search for foods and add them to a daily food log.
-- Scan product barcodes and look up matching foods.
-- Review daily calories, protein, carbohydrates, and fat.
-- Adjust serving sizes and recalculate nutrition values.
-- Configure nutrition goals and unit preferences.
-- Navigate between dates to review daily logs.
-- Switch between light and dark themes.
+- Search Open Food Facts and add foods to a daily log
+- Scan product barcodes and look up matching foods
+- Review daily calories, protein, carbohydrates, and fat
+- Adjust serving sizes in the food log and recalculate nutrition
+- Configure nutrition goals and unit preferences
+- Move between dates to review daily logs
+- Switch between light and dark themes
 
 ## Requirements
 
-- Node.js compatible with the installed Next.js version
+- Node.js 20.9 or later
 - npm
 
 ## Run locally
@@ -24,7 +24,7 @@ npm install
 npm run dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000).
+Open [http://localhost:3000](http://localhost:3000). The app is served at `/`.
 
 For access from another device on your local network:
 
@@ -41,21 +41,25 @@ npm run dev:mobile
 | `npm run build` | Create a production build |
 | `npm start` | Start the production server |
 | `npm run lint` | Run ESLint |
+| `npm run typecheck` | Generate Next.js types and run the TypeScript checker |
 | `npm test` | Run the Jest test suite |
 | `npm run test:watch` | Run tests in watch mode |
 | `npm run test:coverage` | Run tests with coverage |
 
 ## Application structure
 
-- `app/page.js` — main nutrition-tracking experience
+- `app/page.js` — Nourish dashboard at `/`
+- `app/api/foods/route.js` — same-origin proxy for Open Food Facts search and barcode lookup
 - `lib/nutritional-calculator/components/` — food search, barcode scanner, food log, daily summary, and preference dialogs
-- `lib/nutritional-calculator/services/` — nutrition calculations, food lookup, and storage services
+- `lib/nutritional-calculator/services/` — nutrition calculations, food lookup, and local storage
 - `lib/nutritional-calculator/contexts/` — theme context
 
 ## Data and privacy
 
-Review the storage and food-database service implementations before deploying or entering personal information. Configure any external service credentials through local environment files and keep those files out of version control. Never commit API keys, passwords, or personal data.
+Food logs, cached foods, nutrition goals, theme, and unit preferences are stored in the browser with `localStorage` and an IndexedDB fallback. No account or remote user database is used.
+
+Food search and barcode lookup go through `/api/foods`, which queries the public Open Food Facts API. Do not commit API keys, passwords, or personal data.
 
 ## Project status
 
-This README describes the current application structure and scripts. Some integrations may require additional local or external service configuration.
+This README describes the current application. Some older docs still use the Nutritional Calculator name; the product UI is branded Nourish.

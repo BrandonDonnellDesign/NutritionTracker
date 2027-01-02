@@ -36,6 +36,23 @@ export const unitCategories = {
   count: ['piece', 'slice', 'serving'] as ServingUnit[]
 };
 
+const servingUnitSet = new Set<string>([
+  ...unitCategories.weight,
+  ...unitCategories.volume,
+  ...unitCategories.count,
+]);
+
+/**
+ * Narrow a stored or API-provided unit string to a known ServingUnit.
+ */
+export function isServingUnit(unit: string): unit is ServingUnit {
+  return servingUnitSet.has(unit);
+}
+
+export function toServingUnit(unit: string, fallback: ServingUnit = 'serving'): ServingUnit {
+  return isServingUnit(unit) ? unit : fallback;
+}
+
 export const unitLabels: Record<ServingUnit, string> = {
   // Weight
   'g': 'grams',
