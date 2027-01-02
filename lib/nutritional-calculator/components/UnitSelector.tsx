@@ -3,7 +3,7 @@
  * Allows users to choose their preferred measurement units
  */
 
-import React, { useState, useEffect } from 'react';
+import React, { useEffect, useState } from 'react';
 import { 
   ServingUnit, 
   WeightUnit, 
@@ -38,9 +38,7 @@ export function UnitSelector({
     <select
       value={currentUnit}
       onChange={(e) => onUnitChange(e.target.value as ServingUnit)}
-      className={`px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md 
-        bg-white dark:bg-gray-800 text-gray-900 dark:text-gray-100
-        focus:ring-2 focus:ring-blue-500 focus:border-transparent ${className}`}
+      className={`field ${className}`}
     >
       {availableUnits.map(unit => (
         <option key={unit} value={unit}>
@@ -75,78 +73,85 @@ export function UnitPreferencesModal({ isOpen, onClose, onSave }: UnitPreference
     onClose();
   };
 
+  useEffect(() => {
+    if (!isOpen) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') onClose();
+    };
+    document.addEventListener('keydown', onKeyDown);
+    return () => document.removeEventListener('keydown', onKeyDown);
+  }, [isOpen, onClose]);
+
   if (!isOpen) return null;
 
   return (
     <div className="fixed inset-0 z-50 overflow-y-auto">
-      {/* Backdrop */}
       <div 
-        className="fixed inset-0 bg-black/50 transition-opacity"
+        className="overlay fixed inset-0"
         onClick={onClose}
       />
       
-      {/* Modal */}
-      <div className="flex min-h-full items-center justify-center p-4">
-        <div className="relative bg-white dark:bg-gray-800 rounded-lg shadow-xl max-w-md w-full">
-          {/* Header */}
-          <div className="flex items-center justify-between p-6 border-b border-gray-200 dark:border-gray-700">
-            <h2 className="text-xl font-semibold text-gray-900 dark:text-gray-100">
+      <div className="flex min-h-full items-end justify-center p-4 sm:items-center">
+        <div
+          className="surface relative w-full max-w-md"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="unit-preferences-title"
+        >
+          <div className="flex items-center justify-between border-b border-[var(--border)] p-4 sm:p-6">
+            <h2 id="unit-preferences-title" className="text-lg font-semibold text-[var(--text)]">
               Unit Preferences
             </h2>
             <button
               onClick={onClose}
-              className="text-gray-400 hover:text-gray-600 dark:hover:text-gray-300 transition-colors"
+              className="icon-button size-9"
+              aria-label="Close unit preferences"
             >
-              <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <svg className="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
               </svg>
             </button>
           </div>
 
-          {/* Content */}
-          <div className="p-6 space-y-6">
-            {/* Measurement System */}
+          <div className="space-y-6 p-4 sm:p-6">
             <div>
-              <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-3">
+              <label className="label">
                 Measurement System
               </label>
               <div className="grid grid-cols-2 gap-3">
                 <button
                   onClick={() => handleSystemChange('metric')}
-                  className={`p-3 rounded-lg border-2 transition-colors ${
+                  className={`rounded-[8px] border p-3 text-left ${
                     preferences.system === 'metric'
-                      ? 'border-blue-500 bg-blue-50 dark:bg-blue-900/20 text-blue-700 dark:text-blue-300'
-                      : 'border-gray-300 dark:border-gray-600 hover:border-gray-400 dark:hover:border-gray-500'
+                      ? 'border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--text)]'
+                      : 'border-[var(--border)] text-[var(--text)]'
                   }`}
                 >
-                  <div className="font-medium">Metric</div>
-                  <div className="text-sm text-gray-600 dark:text-gray-400">grams, ml</div>
+                  <div className="font-semibold">Metric</div>
+                  <div className="text-sm text-[var(--muted)]">grams, ml</div>
                 </button>
                 <button
                   onClick={() => handleSystemChange('imperial')}
-                  className={`p-3 rounded-lg border-2 transition-colors ${
+                  className={`rounded-[8px] border p-3 text-left ${
                     preferences.system === 'imperial'
-                      ? 'border-blue-500 bg-blue-50 dark:bg-blue-900/20 text-blue-700 dark:text-blue-300'
-                      : 'border-gray-300 dark:border-gray-600 hover:border-gray-400 dark:hover:border-gray-500'
+                      ? 'border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--text)]'
+                      : 'border-[var(--border)] text-[var(--text)]'
                   }`}
                 >
-                  <div className="font-medium">Imperial</div>
-                  <div className="text-sm text-gray-600 dark:text-gray-400">oz, fl oz</div>
+                  <div className="font-semibold">Imperial</div>
+                  <div className="text-sm text-[var(--muted)]">oz, fl oz</div>
                 </button>
               </div>
             </div>
 
-            {/* Weight Units */}
             <div>
-              <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
+              <label className="label">
                 Default Weight Unit
               </label>
               <select
                 value={preferences.weight}
                 onChange={(e) => setPreferences(prev => ({ ...prev, weight: e.target.value as WeightUnit }))}
-                className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md 
-                  bg-white dark:bg-gray-700 text-gray-900 dark:text-gray-100
-                  focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+                className="field"
               >
                 {unitCategories.weight.map(unit => (
                   <option key={unit} value={unit}>
@@ -156,17 +161,14 @@ export function UnitPreferencesModal({ isOpen, onClose, onSave }: UnitPreference
               </select>
             </div>
 
-            {/* Volume Units */}
             <div>
-              <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
+              <label className="label">
                 Default Volume Unit
               </label>
               <select
                 value={preferences.volume}
                 onChange={(e) => setPreferences(prev => ({ ...prev, volume: e.target.value as VolumeUnit }))}
-                className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md 
-                  bg-white dark:bg-gray-700 text-gray-900 dark:text-gray-100
-                  focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+                className="field"
               >
                 {unitCategories.volume.map(unit => (
                   <option key={unit} value={unit}>
@@ -177,21 +179,16 @@ export function UnitPreferencesModal({ isOpen, onClose, onSave }: UnitPreference
             </div>
           </div>
 
-          {/* Footer */}
-          <div className="flex justify-end space-x-3 p-6 border-t border-gray-200 dark:border-gray-700">
+          <div className="flex justify-end gap-2 border-t border-[var(--border)] p-4 sm:p-6">
             <button
               onClick={onClose}
-              className="px-4 py-2 text-sm font-medium text-gray-700 dark:text-gray-300 
-                bg-white dark:bg-gray-700 border border-gray-300 dark:border-gray-600 
-                rounded-md hover:bg-gray-50 dark:hover:bg-gray-600 transition-colors"
+              className="btn-secondary"
             >
               Cancel
             </button>
             <button
               onClick={handleSave}
-              className="px-4 py-2 text-sm font-medium text-white 
-                bg-blue-600 border border-transparent rounded-md 
-                hover:bg-blue-700 transition-colors"
+              className="btn-primary"
             >
               Save Preferences
             </button>

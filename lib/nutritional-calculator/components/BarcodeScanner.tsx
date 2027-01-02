@@ -299,25 +299,24 @@ export function BarcodeScanner({ onScanSuccess, onScanError, isActive }: Barcode
   }
 
   return (
-    <div className="w-full max-w-2xl mx-auto p-4">
-      <div className="bg-white dark:bg-gray-800 rounded-lg shadow-sm border border-gray-200 dark:border-gray-700 p-6">
-        {/* Camera Scanner Section */}
+    <div className="mx-auto w-full max-w-2xl">
+      <div className="rounded-[8px] border border-[var(--border)] bg-[var(--surface)] p-4 sm:p-6">
         {hasCamera && cameraPermission !== 'denied' && !showManualEntry && (
           <div className="space-y-6">
             <div className="text-center">
-              <div className="flex items-center justify-center gap-2 mb-2">
-                <Camera className="h-5 w-5 text-blue-600 dark:text-blue-400" />
-                <h3 className="text-lg font-semibold text-gray-900 dark:text-gray-100">Scan Barcode</h3>
+              <div className="mb-2 flex items-center justify-center gap-2">
+                <Camera className="h-5 w-5 text-[var(--accent)]" />
+                <h3 className="text-lg font-semibold text-[var(--text)]">Scan Barcode</h3>
               </div>
-              <p className="text-sm text-gray-600 dark:text-gray-400">Position the barcode within the frame</p>
+              <p className="text-sm text-[var(--muted)]">Position the barcode within the frame</p>
             </div>
             
             <div 
               ref={scannerRef} 
-              className="w-full max-w-lg mx-auto h-80 border-2 border-blue-500 dark:border-blue-400 rounded-lg overflow-hidden bg-gray-100 dark:bg-gray-700"
+              className="mx-auto h-64 w-full max-w-lg overflow-hidden rounded-[8px] border border-[var(--border)] bg-[var(--surface-2)] sm:h-80"
             />
             
-            <div className="flex flex-col sm:flex-row gap-3 justify-center">
+            <div className="flex flex-col justify-center gap-3 sm:flex-row">
               <Button
                 onClick={() => setShowManualEntry(true)}
                 variant="outline"
@@ -341,15 +340,14 @@ export function BarcodeScanner({ onScanSuccess, onScanError, isActive }: Barcode
           </div>
         )}
 
-        {/* Manual Entry Section */}
         {(showManualEntry || !hasCamera || cameraPermission === 'denied') && (
           <div className="space-y-6">
             <div className="text-center">
-              <div className="flex items-center justify-center gap-2 mb-2">
-                <Keyboard className="h-5 w-5 text-blue-600 dark:text-blue-400" />
-                <h3 className="text-lg font-semibold text-gray-900 dark:text-gray-100">Manual Barcode Entry</h3>
+              <div className="mb-2 flex items-center justify-center gap-2">
+                <Keyboard className="h-5 w-5 text-[var(--accent)]" />
+                <h3 className="text-lg font-semibold text-[var(--text)]">Manual Barcode Entry</h3>
               </div>
-              <p className="text-sm text-gray-600 dark:text-gray-400">Enter the barcode numbers manually</p>
+              <p className="text-sm text-[var(--muted)]">Enter the barcode numbers manually</p>
             </div>
             
             <form onSubmit={handleManualSubmit} className="space-y-4">
@@ -361,7 +359,7 @@ export function BarcodeScanner({ onScanSuccess, onScanError, isActive }: Barcode
                   value={manualBarcode}
                   onChange={(e) => setManualBarcode(e.target.value)}
                   placeholder="Enter barcode (e.g., 123456789012)"
-                  className="font-mono text-center"
+                  className="text-center font-mono"
                   pattern="[0-9A-Za-z]+"
                   minLength={6}
                   maxLength={128}
@@ -371,7 +369,7 @@ export function BarcodeScanner({ onScanSuccess, onScanError, isActive }: Barcode
               <Button
                 type="submit"
                 disabled={!manualBarcode.trim() || manualBarcode.trim().length < 6}
-                className="w-full flex items-center gap-2"
+                className="flex w-full items-center gap-2"
               >
                 <Search className="h-4 w-4" />
                 Look Up Food
@@ -393,36 +391,34 @@ export function BarcodeScanner({ onScanSuccess, onScanError, isActive }: Barcode
           </div>
         )}
 
-        {/* Error States */}
         {!hasCamera && (
-          <div className="bg-yellow-50 dark:bg-yellow-900/20 border border-yellow-200 dark:border-yellow-800 rounded-lg p-4">
-            <p className="text-sm text-yellow-800 dark:text-yellow-200">
+          <div className="mt-4 rounded-[8px] border border-[var(--border)] bg-[var(--surface-2)] p-4">
+            <p className="text-sm text-[var(--text)]">
               Camera not available on this device. Please use manual barcode entry.
             </p>
           </div>
         )}
 
         {cameraPermission === 'denied' && (
-          <div className="bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-800 rounded-lg p-4">
-            <p className="text-sm text-red-800 dark:text-red-200">
+          <div className="mt-4 rounded-[8px] border border-[var(--danger)] bg-[var(--danger-soft)] p-4">
+            <p className="text-sm text-[var(--danger)]">
               Camera access denied. Please enable camera permissions in your browser settings or use manual entry.
             </p>
           </div>
         )}
       </div>
 
-      {/* Supported Formats Info */}
-      <div className="mt-6 text-center">
+      <div className="mt-4 text-center">
         <details className="inline-block text-left">
-          <summary className="cursor-pointer text-sm text-blue-600 dark:text-blue-400 hover:text-blue-800 dark:hover:text-blue-300">
+          <summary className="cursor-pointer text-sm text-[var(--accent)]">
             Supported Barcode Formats
           </summary>
-          <ul className="mt-2 text-xs text-gray-600 dark:text-gray-400 space-y-1 pl-4">
-            <li>• UPC-A (12 digits)</li>
-            <li>• UPC-E (8 digits)</li>
-            <li>• EAN-13 (13 digits)</li>
-            <li>• EAN-8 (8 digits)</li>
-            <li>• Code 128 (variable length)</li>
+          <ul className="mt-2 space-y-1 pl-4 text-xs text-[var(--muted)]">
+            <li>UPC-A (12 digits)</li>
+            <li>UPC-E (8 digits)</li>
+            <li>EAN-13 (13 digits)</li>
+            <li>EAN-8 (8 digits)</li>
+            <li>Code 128 (variable length)</li>
           </ul>
         </details>
       </div>

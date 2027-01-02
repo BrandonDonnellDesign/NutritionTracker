@@ -46,7 +46,7 @@ export function ConfirmDialog({
       <DialogContent className="max-w-md">
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
-            {variant === 'destructive' && <AlertTriangle className="h-5 w-5 text-red-500" />}
+            {variant === 'destructive' && <AlertTriangle className="h-5 w-5 text-[var(--danger)]" />}
             {title}
           </DialogTitle>
           <DialogDescription>

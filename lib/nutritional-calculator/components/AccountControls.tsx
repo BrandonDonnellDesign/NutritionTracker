@@ -110,13 +110,13 @@ function ConfiguredAccountControls({ onAuthChange }: AccountControlsProps) {
   };
 
   return (
-    <div className="flex items-center gap-2">
+    <div className="flex min-w-0 items-center gap-2">
       {session?.user ? (
         <>
-          <span className="hidden text-xs text-slate-500 sm:inline">{session.user.email}</span>
+          <span className="hidden max-w-40 truncate text-xs text-[var(--muted)] sm:inline">{session.user.email}</span>
           <button
             type="button"
-            className="rounded-xl border border-slate-200 px-3 py-2 text-xs font-semibold dark:border-slate-700"
+            className="btn-secondary h-10 px-3 text-xs"
             onClick={() => void signOut()}
           >
             Sign out
@@ -125,7 +125,7 @@ function ConfiguredAccountControls({ onAuthChange }: AccountControlsProps) {
       ) : (
         <button
           type="button"
-          className="rounded-xl border border-slate-200 px-3 py-2 text-xs font-semibold dark:border-slate-700"
+          className="btn-secondary h-10 px-3 text-xs"
           onClick={() => setOpen(true)}
         >
           Sign in
@@ -133,45 +133,71 @@ function ConfiguredAccountControls({ onAuthChange }: AccountControlsProps) {
       )}
 
       {open && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
+        <div className="fixed inset-0 z-50 flex items-end justify-center overlay p-4 sm:items-center">
           <form
             onSubmit={(event) => void handleSubmit(event)}
-            className="w-full max-w-sm space-y-3 rounded-2xl bg-white p-5 dark:bg-slate-900"
+            className="surface w-full max-w-sm space-y-4 p-5"
+            aria-labelledby="account-dialog-title"
           >
-            <h2 className="text-lg font-semibold">{mode === 'signup' ? 'Create account' : 'Sign in'}</h2>
+            <div>
+              <h2 id="account-dialog-title" className="text-lg font-semibold text-[var(--text)]">
+                {mode === 'signup' ? 'Create account' : 'Sign in'}
+              </h2>
+              <p className="mt-1 text-sm text-[var(--muted)]">
+                {mode === 'signup'
+                  ? 'Create an account to sync logs, goals, and preferences.'
+                  : 'Sign in to sync your nutrition data across devices.'}
+              </p>
+            </div>
             {mode === 'signup' && (
-              <input
-                className="w-full rounded-lg border px-3 py-2 text-sm"
-                placeholder="Name"
-                value={name}
-                onChange={(event) => setName(event.target.value)}
-              />
+              <div>
+                <label htmlFor="account-name" className="label">Name</label>
+                <input
+                  id="account-name"
+                  className="field"
+                  placeholder="Name"
+                  value={name}
+                  onChange={(event) => setName(event.target.value)}
+                />
+              </div>
             )}
-            <input
-              className="w-full rounded-lg border px-3 py-2 text-sm"
-              type="email"
-              required
-              placeholder="Email"
-              value={email}
-              onChange={(event) => setEmail(event.target.value)}
-            />
-            <input
-              className="w-full rounded-lg border px-3 py-2 text-sm"
-              type="password"
-              required
-              minLength={8}
-              placeholder="Password"
-              value={password}
-              onChange={(event) => setPassword(event.target.value)}
-            />
-            {error && <p className="text-sm text-red-600">{error}</p>}
-            <div className="flex justify-between gap-2">
-              <button type="button" className="text-xs" onClick={() => setMode(mode === 'signup' ? 'signin' : 'signup')}>
+            <div>
+              <label htmlFor="account-email" className="label">Email</label>
+              <input
+                id="account-email"
+                className="field"
+                type="email"
+                required
+                placeholder="you@example.com"
+                value={email}
+                onChange={(event) => setEmail(event.target.value)}
+              />
+            </div>
+            <div>
+              <label htmlFor="account-password" className="label">Password</label>
+              <input
+                id="account-password"
+                className="field"
+                type="password"
+                required
+                minLength={8}
+                placeholder="At least 8 characters"
+                value={password}
+                onChange={(event) => setPassword(event.target.value)}
+              />
+            </div>
+            {error && <p role="alert" className="text-sm text-[var(--danger)]">{error}</p>}
+            <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+              <button
+                type="button"
+                className="text-left text-xs font-semibold text-[var(--accent)]"
+                onClick={() => setMode(mode === 'signup' ? 'signin' : 'signup')}
+              >
                 {mode === 'signup' ? 'Have an account? Sign in' : 'Need an account? Sign up'}
               </button>
-              <div className="flex gap-2">
-                <button type="button" onClick={() => setOpen(false)}>Cancel</button>
-                <button type="submit" disabled={busy || isPending} className="rounded-lg bg-emerald-500 px-3 py-1 text-white">
+              <div className="flex justify-end gap-2">
+                <button type="button" className="btn-secondary" onClick={() => setOpen(false)}>Cancel</button>
+                <button type="submit" disabled={busy || isPending} className="btn-primary">
                   {busy ? 'Working…' : 'Continue'}
                 </button>
               </div>
@@ -181,21 +207,23 @@ function ConfiguredAccountControls({ onAuthChange }: AccountControlsProps) {
       )}
 
       {importPrompt && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
-          <div className="w-full max-w-sm space-y-3 rounded-2xl bg-white p-5 dark:bg-slate-900">
-            <h2 className="text-lg font-semibold">Import local data?</h2>
-            <p className="text-sm text-slate-600 dark:text-slate-400">
-              This browser has guest food logs or custom foods. Import them into your account?
-              Later edits use last-write-wins per entry.
-            </p>
-            {error && <p className="text-sm text-red-600">{error}</p>}
+        <div className="fixed inset-0 z-50 flex items-end justify-center overlay p-4 sm:items-center">
+          <div className="surface w-full max-w-sm space-y-4 p-5" role="dialog" aria-labelledby="import-dialog-title">
+            <div>
+              <h2 id="import-dialog-title" className="text-lg font-semibold text-[var(--text)]">Import local data?</h2>
+              <p className="mt-2 text-sm text-[var(--muted)]">
+                This browser has guest food logs or custom foods. Import them into your account?
+                Later edits use last-write-wins per entry.
+              </p>
+            </div>
+            {error && <p role="alert" className="text-sm text-[var(--danger)]">{error}</p>}
             <div className="flex justify-end gap-2">
-              <button type="button" onClick={skipImport}>Skip</button>
+              <button type="button" className="btn-secondary" onClick={skipImport}>Skip</button>
               <button
                 type="button"
                 disabled={busy}
                 onClick={() => void handleImport()}
-                className="rounded-lg bg-emerald-500 px-3 py-1 text-white"
+                className="btn-primary"
               >
                 Import
               </button>
