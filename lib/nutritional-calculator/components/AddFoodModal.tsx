@@ -9,6 +9,10 @@ import { FoodItem } from '../types';
 import { BarcodeScanner } from './BarcodeScanner';
 import { FoodSearch } from './FoodSearch';
 import { UnitSelector } from './UnitSelector';
+import { FoodDatabaseServiceImpl } from '../services/food-database.service';
+import { NutritionCalculatorServiceImpl } from '../services/nutrition-calculator.service';
+import { StorageServiceImpl } from '../services/storage.service';
+import { validateCustomFood } from '../utils/validation';
 import {
   Dialog,
   DialogContent,
@@ -27,8 +31,13 @@ import {
   convertUnits, 
   getCompatibleUnits,
   formatUnit,
-  toServingUnit
+  toServingUnit,
+  getUserPreferredUnits,
+  isWeightUnit,
+  isVolumeUnit,
 } from '../utils/units';
+
+const nutritionCalculator = new NutritionCalculatorServiceImpl();
 
 interface AddFoodModalProps {
   isOpen: boolean;
@@ -37,32 +46,77 @@ interface AddFoodModalProps {
 }
 
 export function AddFoodModal({ isOpen, onClose, onFoodSelect }: AddFoodModalProps) {
-  const [activeTab, setActiveTab] = useState<'search' | 'scanner'>('search');
+  const [activeTab, setActiveTab] = useState<'search' | 'scanner' | 'custom'>('search');
   const [selectedFood, setSelectedFood] = useState<FoodItem | null>(null);
   const [servingSize, setServingSize] = useState<number>(0);
   const [servingUnit, setServingUnit] = useState<ServingUnit>('g');
   const [isScannerActive, setIsScannerActive] = useState(false);
+  const [lookupError, setLookupError] = useState<string | null>(null);
+  const [isLookingUp, setIsLookingUp] = useState(false);
+  const [customName, setCustomName] = useState('');
+  const [customBrand, setCustomBrand] = useState('');
+  const [customServingSize, setCustomServingSize] = useState('100');
+  const [customServingUnit, setCustomServingUnit] = useState<ServingUnit>('g');
+  const [customCalories, setCustomCalories] = useState('');
+  const [customProtein, setCustomProtein] = useState('');
+  const [customCarbs, setCustomCarbs] = useState('');
+  const [customFat, setCustomFat] = useState('');
+  const [customError, setCustomError] = useState<string | null>(null);
+
+  const applyPreferredUnit = (food: FoodItem) => {
+    const originalUnit = toServingUnit(food.servingUnit);
+    const preferences = getUserPreferredUnits();
+    let preferredUnit = originalUnit;
+
+    if (isWeightUnit(originalUnit) && isWeightUnit(preferences.weight)) {
+      preferredUnit = preferences.weight;
+    } else if (isVolumeUnit(originalUnit) && isVolumeUnit(preferences.volume)) {
+      preferredUnit = preferences.volume;
+    }
+
+    if (preferredUnit !== originalUnit) {
+      setServingUnit(preferredUnit);
+      setServingSize(Math.round(convertUnits(food.servingSize, originalUnit, preferredUnit) * 100) / 100);
+    } else {
+      setServingUnit(originalUnit);
+      setServingSize(food.servingSize);
+    }
+  };
 
   // Handle food selection from search or scanner
   const handleFoodSelect = (food: FoodItem) => {
     setSelectedFood(food);
-    setServingSize(food.servingSize);
-    setServingUnit(toServingUnit(food.servingUnit));
+    setLookupError(null);
+    applyPreferredUnit(food);
   };
 
-  // Handle barcode scan success
-  const handleScanSuccess = (barcode: string) => {
-    console.log('Barcode scanned:', barcode);
-    // In a real implementation, this would trigger food lookup by barcode
-    // For now, we'll just show a message
-    alert(`Barcode scanned: ${barcode}\nFood lookup functionality would be implemented here.`);
+  // Handle barcode scan success using the same lookup path as the main scanner
+  const handleScanSuccess = async (barcode: string) => {
     setIsScannerActive(false);
+    setIsLookingUp(true);
+    setLookupError(null);
+
+    try {
+      const foodService = new FoodDatabaseServiceImpl();
+      const food = await foodService.searchByBarcode(barcode);
+      if (food) {
+        handleFoodSelect(food);
+        setActiveTab('search');
+      } else {
+        setLookupError(`No food found for barcode: ${barcode}. Try searching manually.`);
+      }
+    } catch (error) {
+      console.error('Error looking up barcode:', error);
+      setLookupError(`Failed to look up barcode: ${barcode}. Try searching manually.`);
+    } finally {
+      setIsLookingUp(false);
+    }
   };
 
   // Handle barcode scan error
   const handleScanError = (error: string) => {
     console.error('Scan error:', error);
-    alert(`Scan error: ${error}`);
+    setLookupError(error);
   };
 
   // Handle adding food to log
@@ -82,15 +136,57 @@ export function AddFoodModal({ isOpen, onClose, onFoodSelect }: AddFoodModalProp
         adjustedServingSize = convertUnits(servingSize, servingUnit, toServingUnit(selectedFood.servingUnit));
       }
 
-      // Create updated food item with new serving size
+      const scaledNutrition = nutritionCalculator.calculateNutritionForServing(
+        selectedFood.nutritionalInfo,
+        selectedFood.servingSize,
+        adjustedServingSize
+      );
+
+      // Keep original serving metadata on the food item, but pass scaled
+      // nutrition and the chosen serving so the log entry matches the preview.
       const foodToAdd = {
         ...selectedFood,
         servingSize: adjustedServingSize,
-        servingUnit: selectedFood.servingUnit // Keep original unit for calculations
+        servingUnit: selectedFood.servingUnit, // Keep original unit for calculations
+        nutritionalInfo: scaledNutrition,
       };
       
       onFoodSelect(foodToAdd);
       onClose();
+    }
+  };
+
+  const handleSaveCustomFood = async () => {
+    const draft: FoodItem = {
+      id: `custom-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`,
+      name: customName,
+      brand: customBrand || undefined,
+      servingSize: parseFloat(customServingSize),
+      servingUnit: customServingUnit,
+      nutritionalInfo: {
+        calories: parseFloat(customCalories),
+        protein: parseFloat(customProtein),
+        carbohydrates: parseFloat(customCarbs),
+        fat: parseFloat(customFat),
+      },
+      isCustom: true,
+      categories: ['Custom'],
+    };
+
+    const validation = validateCustomFood(draft);
+    if (!validation.isValid) {
+      setCustomError(validation.errors.join(' '));
+      return;
+    }
+
+    try {
+      const storage = new StorageServiceImpl();
+      const saved = await storage.saveCustomFood(draft);
+      handleFoodSelect(saved);
+      setCustomError(null);
+      setActiveTab('search');
+    } catch (error) {
+      setCustomError(error instanceof Error ? error.message : 'Failed to save custom food');
     }
   };
 
@@ -123,7 +219,7 @@ export function AddFoodModal({ isOpen, onClose, onFoodSelect }: AddFoodModalProp
 
   // Handle tab change
   const handleTabChange = (tab: string) => {
-    setActiveTab(tab as 'search' | 'scanner');
+    setActiveTab(tab as 'search' | 'scanner' | 'custom');
     if (tab === 'scanner') {
       setIsScannerActive(true);
     } else {
@@ -169,13 +265,13 @@ export function AddFoodModal({ isOpen, onClose, onFoodSelect }: AddFoodModalProp
             Add Food Item
           </DialogTitle>
           <DialogDescription>
-            Search for food items or scan a barcode to add to your daily log
+            Search for food items, scan a barcode, or save a custom food
           </DialogDescription>
         </DialogHeader>
 
         <div className="flex-1 overflow-y-auto">
           <Tabs value={activeTab} onValueChange={handleTabChange} className="h-full flex flex-col">
-            <TabsList className="grid w-full grid-cols-2 mb-4">
+            <TabsList className="grid w-full grid-cols-3 mb-4">
               <TabsTrigger value="search" className="flex items-center gap-2">
                 <Search className="h-4 w-4" />
                 Search Food
@@ -184,7 +280,17 @@ export function AddFoodModal({ isOpen, onClose, onFoodSelect }: AddFoodModalProp
                 <Scan className="h-4 w-4" />
                 Scan Barcode
               </TabsTrigger>
+              <TabsTrigger value="custom" className="flex items-center gap-2">
+                <Plus className="h-4 w-4" />
+                Custom Food
+              </TabsTrigger>
             </TabsList>
+
+            {(lookupError || isLookingUp) && (
+              <p className="mb-3 text-sm text-red-600 dark:text-red-400">
+                {isLookingUp ? 'Looking up barcode…' : lookupError}
+              </p>
+            )}
 
             <div className="flex-1 min-h-0">
               <TabsContent value="search" className="h-full mt-0">
@@ -204,6 +310,53 @@ export function AddFoodModal({ isOpen, onClose, onFoodSelect }: AddFoodModalProp
                     isActive={isScannerActive}
                   />
                 </div>
+              </TabsContent>
+
+              <TabsContent value="custom" className="h-full mt-0">
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                  <div className="space-y-1">
+                    <Label htmlFor="custom-food-name">Name</Label>
+                    <Input id="custom-food-name" value={customName} onChange={(e) => setCustomName(e.target.value)} />
+                  </div>
+                  <div className="space-y-1">
+                    <Label htmlFor="custom-food-brand">Brand (optional)</Label>
+                    <Input id="custom-food-brand" value={customBrand} onChange={(e) => setCustomBrand(e.target.value)} />
+                  </div>
+                  <div className="space-y-1">
+                    <Label htmlFor="custom-serving-size">Serving size</Label>
+                    <Input id="custom-serving-size" type="number" min="0.1" step="0.1" value={customServingSize} onChange={(e) => setCustomServingSize(e.target.value)} />
+                  </div>
+                  <div className="space-y-1">
+                    <Label htmlFor="custom-serving-unit">Serving unit</Label>
+                    <UnitSelector
+                      currentUnit={customServingUnit}
+                      onUnitChange={setCustomServingUnit}
+                      className="w-full"
+                    />
+                  </div>
+                  <div className="space-y-1">
+                    <Label htmlFor="custom-calories">Calories</Label>
+                    <Input id="custom-calories" type="number" min="0" value={customCalories} onChange={(e) => setCustomCalories(e.target.value)} />
+                  </div>
+                  <div className="space-y-1">
+                    <Label htmlFor="custom-protein">Protein (g)</Label>
+                    <Input id="custom-protein" type="number" min="0" value={customProtein} onChange={(e) => setCustomProtein(e.target.value)} />
+                  </div>
+                  <div className="space-y-1">
+                    <Label htmlFor="custom-carbs">Carbohydrates (g)</Label>
+                    <Input id="custom-carbs" type="number" min="0" value={customCarbs} onChange={(e) => setCustomCarbs(e.target.value)} />
+                  </div>
+                  <div className="space-y-1">
+                    <Label htmlFor="custom-fat">Fat (g)</Label>
+                    <Input id="custom-fat" type="number" min="0" value={customFat} onChange={(e) => setCustomFat(e.target.value)} />
+                  </div>
+                </div>
+                {customError && (
+                  <p className="mt-3 text-sm text-red-600 dark:text-red-400">{customError}</p>
+                )}
+                <Button type="button" className="mt-4" onClick={() => void handleSaveCustomFood()}>
+                  Save custom food
+                </Button>
               </TabsContent>
             </div>
           </Tabs>
